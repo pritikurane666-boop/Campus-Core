@@ -42,7 +42,7 @@ export const ForgotPasswordPage: React.FC = () => {
           </div>
 
           <p className="text-xs text-slate-500 dark:text-slate-400 my-4 leading-relaxed">
-            Enter your registered institutional email address. We will send you a 6-digit verification code to reset your account credentials.
+            Enter your registered institutional email address. We will email you a reset link and code to reset your password.
           </p>
 
           {error && (
@@ -57,13 +57,13 @@ export const ForgotPasswordPage: React.FC = () => {
                 <CheckCircle2 className="w-5 h-5 text-emerald-600" /> Verification Code Sent!
               </div>
               <p className="leading-relaxed">
-                If an account with <strong>{email}</strong> exists, a 6-digit verification code has been dispatched to that address. Check your inbox and spam folder.
+                If an account with <strong>{email}</strong> exists, a reset link and code have been sent to that address. Check your inbox and spam folder. The link works for 15 minutes.
               </p>
               <Link
                 to={`/reset-password?email=${encodeURIComponent(email)}`}
                 className="mt-2 text-center py-2.5 px-4 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700 shadow-sm transition-colors"
               >
-                Enter 6-Digit Code &amp; New Password &rarr;
+                Enter Reset Code &amp; New Password &rarr;
               </Link>
             </div>
           ) : (
@@ -98,7 +98,7 @@ export const ForgotPasswordPage: React.FC = () => {
                   to="/reset-password"
                   className="text-[11px] text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium"
                 >
-                  Already have a 6-digit code? Enter code here
+                  Already have a reset code? Enter it here
                 </Link>
               </div>
             </form>
@@ -164,7 +164,7 @@ export const ResetPasswordPage: React.FC = () => {
           </div>
 
           <p className="text-xs text-slate-500 dark:text-slate-400 my-4">
-            Provide your email and the 6-digit verification code sent to your inbox to set your new password.
+            Provide your email and the reset code from the email, or just open the link in that email, to set your new password.
           </p>
 
           {error && (
@@ -209,17 +209,17 @@ export const ResetPasswordPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  6-Digit Verification Code
+                  Reset Code
                 </label>
                 <div className="relative">
                   <KeyRound className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     required
-                    maxLength={32}
+                    maxLength={128}
                     value={token}
-                    onChange={(e) => setToken(e.target.value)}
-                    placeholder="e.g. 849201"
+                    onChange={(e) => setToken(e.target.value.replace(/\s+/g, ''))}
+                    placeholder="Paste the code from the email"
                     className="w-full pl-9 pr-3 py-2 text-xs font-mono tracking-wider font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                   />
                 </div>
