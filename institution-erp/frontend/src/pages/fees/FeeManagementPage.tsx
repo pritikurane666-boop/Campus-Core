@@ -16,7 +16,7 @@ import {
   Plus,
   Edit2,
   Trash2,
-  DollarSign,
+  IndianRupee,
   ShieldCheck,
 } from 'lucide-react';
 
@@ -57,20 +57,7 @@ export const FeeManagementPage: React.FC = () => {
   const [selectedFrequency, setSelectedFrequency] = useState<string>('Yearly');
   const [structureItems, setStructureItems] = useState<
     { feeHeadId: string; feeHeadName: string; amount: number; dueDate: string }[]
-  >([
-    {
-      feeHeadId: '00000000-0000-0000-0000-000000000002',
-      feeHeadName: 'Tuition Fee',
-      amount: 500,
-      dueDate: '2026-12-31',
-    },
-    {
-      feeHeadId: '00000000-0000-0000-0000-000000000003',
-      feeHeadName: 'Amenities',
-      amount: 1000,
-      dueDate: '2026-12-31',
-    },
-  ]);
+  >([]);
 
   // Quick Fee Head Creation state
   const [isAddingNewHead, setIsAddingNewHead] = useState(false);
@@ -140,13 +127,9 @@ export const FeeManagementPage: React.FC = () => {
   // Save / Update Fee Structure Mutation
   const saveStructureMutation = useMutation({
     mutationFn: async (payload: any) => {
-      if (editingStructureId && editingStructureId !== '00000000-0000-0000-0000-000000000001') {
-        return feesApi.updateStructure(editingStructureId, payload);
-      } else if (editingStructureId === '00000000-0000-0000-0000-000000000001') {
-        return feesApi.updateStructure(editingStructureId, payload);
-      } else {
-        return feesApi.createStructure(payload);
-      }
+      return editingStructureId
+        ? feesApi.updateStructure(editingStructureId, payload)
+        : feesApi.createStructure(payload);
     },
     onSuccess: () => {
       refetchStructures();
@@ -189,7 +172,7 @@ export const FeeManagementPage: React.FC = () => {
           feeHeadId: newHead.id,
           feeHeadName: newHead.name,
           amount: 0,
-          dueDate: '2026-12-31',
+          dueDate: defaultDueDate(),
         },
       ]);
     },
@@ -206,79 +189,63 @@ export const FeeManagementPage: React.FC = () => {
     }
   };
 
+  // Current academic year: the active one, else the first listed.
+  const currentYearId = () =>
+    (yearsList?.find((y: any) => y.isActive) ?? yearsList?.[0])?.id ?? '';
+
+  // Default due date: 30 days from today.
+  const defaultDueDate = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return d.toISOString().slice(0, 10);
+  };
+
   const handleOpenCreateStructure = () => {
     setEditingStructureId(null);
-    setStructureName('Standard Institutional Fee Structure');
-    setSelectedClassId(classList && classList.length > 0 ? classList[0].id : '');
-    setSelectedYearId(yearsList && yearsList.length > 0 ? yearsList[0].id : '');
+    setStructureName('Annual Fees');
+    // Suggest the first class that has no fee plan yet
+    const planned = new Set((feeStructures || []).map((fs: any) => fs.classRoomId));
+    const freeClass = classList?.find((c: any) => !planned.has(c.id)) ?? classList?.[0];
+    setSelectedClassId(freeClass?.id ?? '');
+    setSelectedYearId(currentYearId());
     setSelectedFrequency('Yearly');
-    setStructureItems([
-      {
-        feeHeadId: '00000000-0000-0000-0000-000000000002',
-        feeHeadName: 'Tuition Fee',
-        amount: 500,
-        dueDate: '2026-12-31',
-      },
-      {
-        feeHeadId: '00000000-0000-0000-0000-000000000003',
-        feeHeadName: 'Amenities',
-        amount: 1000,
-        dueDate: '2026-12-31',
-      },
-    ]);
+    setStructureItems(
+      (feeHeadsList || [])
+        .filter((h: any) => h.isMandatory)
+        .map((h: any) => ({ feeHeadId: h.id, feeHeadName: h.name, amount: 0, dueDate: defaultDueDate() }))
+    );
     setIsStructureModalOpen(true);
   };
 
   const handleOpenEditStructure = (fs: any) => {
     setEditingStructureId(fs.id);
-    setStructureName(fs.name || 'Standard Institutional Fee Structure');
-    setSelectedClassId(
-      fs.classRoomId && fs.classRoomId !== '00000000-0000-0000-0000-000000000000'
-        ? fs.classRoomId
-        : classList?.[0]?.id || ''
-    );
-    setSelectedYearId(
-      fs.academicYearId && fs.academicYearId !== '00000000-0000-0000-0000-000000000000'
-        ? fs.academicYearId
-        : yearsList?.[0]?.id || ''
-    );
+    setStructureName(fs.name || 'Annual Fees');
+    setSelectedClassId(fs.classRoomId || '');
+    setSelectedYearId(fs.academicYearId || currentYearId());
     setSelectedFrequency(fs.frequency || 'Yearly');
-    if (fs.items && fs.items.length > 0) {
-      setStructureItems(
-        fs.items.map((it: any) => ({
-          feeHeadId: it.feeHeadId,
-          feeHeadName: it.feeHeadName,
-          amount: it.amount,
-          dueDate: it.dueDate ? it.dueDate.slice(0, 10) : '2026-12-31',
-        }))
-      );
-    } else {
-      setStructureItems([
-        {
-          feeHeadId: '00000000-0000-0000-0000-000000000002',
-          feeHeadName: 'Tuition Fee',
-          amount: 500,
-          dueDate: '2026-12-31',
-        },
-        {
-          feeHeadId: '00000000-0000-0000-0000-000000000003',
-          feeHeadName: 'Amenities',
-          amount: 1000,
-          dueDate: '2026-12-31',
-        },
-      ]);
-    }
+    setStructureItems(
+      (fs.items || []).map((it: any) => ({
+        feeHeadId: it.feeHeadId,
+        feeHeadName: it.feeHeadName,
+        amount: it.amount,
+        dueDate: it.dueDate ? it.dueDate.slice(0, 10) : defaultDueDate(),
+      }))
+    );
     setIsStructureModalOpen(true);
   };
 
   const handleAddItem = (headId: string, headName: string) => {
+    if (structureItems.some((it) => it.feeHeadId === headId)) {
+      alert(`${headName} is already in this plan.`);
+      return;
+    }
     setStructureItems((prev) => [
       ...prev,
       {
         feeHeadId: headId,
         feeHeadName: headName,
-        amount: 500,
-        dueDate: '2026-12-31',
+        amount: 0,
+        dueDate: defaultDueDate(),
       },
     ]);
   };
@@ -314,11 +281,15 @@ export const FeeManagementPage: React.FC = () => {
       alert('Fee structure must include at least one fee head item.');
       return;
     }
+    if (!selectedClassId) {
+      alert('Choose the class this fee plan is for.');
+      return;
+    }
 
     const payload = {
       name: structureName.trim(),
-      academicYearId: selectedYearId || yearsList?.[0]?.id || '00000000-0000-0000-0000-000000000000',
-      classRoomId: selectedClassId || classList?.[0]?.id || '00000000-0000-0000-0000-000000000000',
+      academicYearId: selectedYearId || currentYearId(),
+      classRoomId: selectedClassId,
       frequency: selectedFrequency,
       items: structureItems.map((it) => ({
         feeHeadId: it.feeHeadId,
@@ -587,16 +558,16 @@ export const FeeManagementPage: React.FC = () => {
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
                       <span className="text-slate-600">
-                        Total Scheduled: <strong className="text-slate-900">${totalAssignedFees}</strong>
+                        Total Scheduled: <strong className="text-slate-900">₹{totalAssignedFees}</strong>
                       </span>
                       <span className="text-slate-300">•</span>
                       <span className="text-slate-600">
-                        Total Paid: <strong className="text-emerald-700">${totalPaidFees}</strong>
+                        Total Paid: <strong className="text-emerald-700">₹{totalPaidFees}</strong>
                       </span>
                       <span className="text-slate-300">•</span>
                       <span className="text-slate-600">
                         Remaining Pending Due:{' '}
-                        <strong className="text-rose-700 font-extrabold">${totalPendingBalance}</strong>
+                        <strong className="text-rose-700 font-extrabold">₹{totalPendingBalance}</strong>
                       </span>
                     </div>
                   </div>
@@ -607,7 +578,7 @@ export const FeeManagementPage: React.FC = () => {
                       className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition shrink-0"
                     >
                       <CreditCard className="h-3.5 w-3.5" />
-                      Collect All Remaining Fees (${totalPendingBalance})
+                      Collect All Remaining Fees (₹{totalPendingBalance})
                     </button>
                   )}
                 </div>
@@ -646,11 +617,11 @@ export const FeeManagementPage: React.FC = () => {
                           </span>
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
-                          Due Date: {new Date(sf.dueDate).toLocaleDateString()} • Net Due: ${sf.totalPayable}
+                          Due Date: {new Date(sf.dueDate).toLocaleDateString()} • Net Due: ₹{sf.totalPayable}
                         </p>
                         <p className="text-xs text-slate-500">
-                          Paid: <span className="font-semibold text-emerald-700">${sf.paidAmount}</span> | Remaining Due:{' '}
-                          <span className="font-semibold text-rose-700">${sf.balanceAmount}</span>
+                          Paid: <span className="font-semibold text-emerald-700">₹{sf.paidAmount}</span> | Remaining Due:{' '}
+                          <span className="font-semibold text-rose-700">₹{sf.balanceAmount}</span>
                         </p>
                       </div>
 
@@ -709,9 +680,9 @@ export const FeeManagementPage: React.FC = () => {
           {/* Standard Status Notice */}
           <div className="rounded-lg border border-indigo-100 bg-indigo-50/70 p-3 text-xs text-indigo-900">
             <div className="flex items-center gap-2">
-              <DollarSign className="h-4 w-4 text-indigo-600" />
+              <IndianRupee className="h-4 w-4 text-indigo-600" />
               <span className="font-semibold">
-                Default Standard: Tuition Fee is $500 and Amenities is $1,000 (Total: $1,500).
+                One fee plan per class per academic year. Every active student in that class is billed from it automatically.
               </span>
             </div>
             <p className="mt-1 text-[11px] text-indigo-700">
@@ -735,13 +706,13 @@ export const FeeManagementPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <p className="mt-2 text-sm font-extrabold text-slate-800">Total: ${fs.totalAmount}</p>
+                  <p className="mt-2 text-sm font-extrabold text-slate-800">Total: ₹{fs.totalAmount}</p>
 
                   <div className="mt-3 divide-y divide-slate-100 rounded-lg bg-white p-2.5 text-xs">
                     {fs.items?.map((item) => (
                       <div key={item.id} className="flex justify-between py-1 text-slate-600">
                         <span>{item.feeHeadName}</span>
-                        <span className="font-semibold text-slate-800">${item.amount}</span>
+                        <span className="font-semibold text-slate-800">₹{item.amount}</span>
                       </div>
                     ))}
                   </div>
@@ -756,7 +727,7 @@ export const FeeManagementPage: React.FC = () => {
                       <Edit2 className="h-3 w-3 text-slate-500" />
                       Edit Structure
                     </button>
-                    {fs.id !== '00000000-0000-0000-0000-000000000001' && (
+                    {fs.id && (
                       <button
                         onClick={() => {
                           if (confirm(`Are you sure you want to delete "${fs.name}"?`)) {
@@ -790,7 +761,7 @@ export const FeeManagementPage: React.FC = () => {
                 Student: <strong className="text-slate-800">{selectedStudent?.fullName}</strong> (Roll: {selectedStudent?.rollNumber})
               </p>
               <p className="mt-0.5 text-slate-600">
-                Total Remaining Balance across all heads: <strong className="text-rose-700">${totalPendingBalance}</strong>
+                Total Remaining Balance across all heads: <strong className="text-rose-700">₹{totalPendingBalance}</strong>
               </p>
             </div>
 
@@ -803,10 +774,10 @@ export const FeeManagementPage: React.FC = () => {
                     Primary Fee
                   </span>
                 </div>
-                <span className="text-xs font-bold text-rose-600">Due: ${selectedFee.balanceAmount}</span>
+                <span className="text-xs font-bold text-rose-600">Due: ₹{selectedFee.balanceAmount}</span>
               </div>
               <div className="relative">
-                <span className="absolute left-3 top-2 text-xs font-bold text-slate-400">$</span>
+                <span className="absolute left-3 top-2 text-xs font-bold text-slate-400">₹</span>
                 <input
                   type="number"
                   value={payAmount}
@@ -880,14 +851,14 @@ export const FeeManagementPage: React.FC = () => {
                         <div>
                           <p className="text-xs font-bold text-slate-800">{addFee.feeHeadName}</p>
                           <p className="text-[10px] text-rose-600 font-semibold">
-                            Pending Due: ${addFee.balanceAmount}
+                            Pending Due: ₹{addFee.balanceAmount}
                           </p>
                         </div>
                       </label>
 
                       {addFee.selected && (
                         <div className="relative w-28">
-                          <span className="absolute left-2.5 top-1.5 text-xs text-slate-400">$</span>
+                          <span className="absolute left-2.5 top-1.5 text-xs text-slate-400">₹</span>
                           <input
                             type="number"
                             min="1"
@@ -943,7 +914,7 @@ export const FeeManagementPage: React.FC = () => {
                       />
                       <input
                         type="number"
-                        placeholder="Amount ($)"
+                        placeholder="Amount (₹)"
                         min="1"
                         value={adHocAmount || ''}
                         onChange={(e) => setAdHocAmount(Number(e.target.value))}
@@ -983,12 +954,12 @@ export const FeeManagementPage: React.FC = () => {
               <div>
                 <p className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider">Total Collection Amount</p>
                 <p className="text-xs text-slate-300">
-                  {selectedFee?.feeHeadName}: ${payAmount}
-                  {totalAdditionalAmount > 0 && ` + Remaining Dues: $${totalAdditionalAmount}`}
+                  {selectedFee?.feeHeadName}: ₹{payAmount}
+                  {totalAdditionalAmount > 0 && ` + Remaining Dues: ₹${totalAdditionalAmount}`}
                 </p>
               </div>
               <span className="text-xl font-black text-emerald-400">
-                ${grandTotalPayAmount.toLocaleString()}
+                ₹{grandTotalPayAmount.toLocaleString()}
               </span>
             </div>
 
@@ -1047,7 +1018,7 @@ export const FeeManagementPage: React.FC = () => {
               >
                 {recordBulkPaymentMutation.isPending
                   ? 'Processing Payments...'
-                  : `Confirm & Collect $${grandTotalPayAmount.toLocaleString()}`}
+                  : `Confirm & Collect ₹${grandTotalPayAmount.toLocaleString()}`}
               </button>
             </div>
           </form>
@@ -1126,7 +1097,7 @@ export const FeeManagementPage: React.FC = () => {
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-800">Fee Head Components & Due Dates</span>
                 <span className="text-xs font-extrabold text-indigo-700">
-                  Total: ${totalCalculatedAmount.toLocaleString()}
+                  Total: ₹{totalCalculatedAmount.toLocaleString()}
                 </span>
               </div>
 
@@ -1137,7 +1108,7 @@ export const FeeManagementPage: React.FC = () => {
                       <p className="text-xs font-bold text-slate-800">{item.feeHeadName}</p>
                     </div>
                     <div className="relative w-1/3">
-                      <span className="absolute left-2.5 top-1.5 text-xs text-slate-400">$</span>
+                      <span className="absolute left-2.5 top-1.5 text-xs text-slate-400">₹</span>
                       <input
                         type="number"
                         min="0"

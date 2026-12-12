@@ -8,6 +8,7 @@ using InstitutionErp.Application.DTOs;
 using InstitutionErp.Domain.Entities;
 using InstitutionErp.Domain.Enums;
 using InstitutionErp.Infrastructure.Persistence;
+using InstitutionErp.Api.Services;
 
 namespace InstitutionErp.Api.Controllers;
 
@@ -528,12 +529,14 @@ public class DashboardController : ControllerBase
             .Include(t => t.Allocations).ThenInclude(a => a.ClassRoom)
             .FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
 
-        if (teacher == null)
+        // Only the HOD may preview the teacher dashboard; a teacher always sees their own.
+        if (teacher == null && _currentUserService.IsInRole("HOD"))
         {
-            teacher = await _db.Teachers.Include(t => t.User).Include(t => t.Allocations).ThenInclude(a => a.ClassRoom).FirstOrDefaultAsync();
+            teacher = await _db.Teachers.Include(t => t.User).Include(t => t.Allocations).ThenInclude(a => a.ClassRoom)
+                .OrderBy(t => t.EmployeeCode).FirstOrDefaultAsync();
         }
 
-        if (teacher == null) return NotFound("Teacher not found.");
+        if (teacher == null) return NotFound(new { message = "No teacher profile is linked to this account." });
 
         var dayOfWeek = DateTime.UtcNow.DayOfWeek;
         var schedule = await _db.TimetableEntries
@@ -689,7 +692,9 @@ public class DashboardController : ControllerBase
                 .FirstOrDefaultAsync(s => !string.IsNullOrEmpty(userEmail) && s.GuardianEmail != null && s.GuardianEmail.ToLower() == userEmail.ToLower() && s.Status == StudentStatus.Active);
         }
 
-        if (student == null)
+        // A student or parent sees only their own record. Staff without a chosen student get a preview of one they may see.
+        var isStudentOrParent = _currentUserService.IsInRole("Student") || _currentUserService.IsInRole("Parent");
+        if (student == null && !studentId.HasValue && !isStudentOrParent)
         {
             var query = _db.Students
                 .Include(s => s.User)
@@ -711,10 +716,10 @@ public class DashboardController : ControllerBase
                 query = query.Where(s => allocatedClassIds.Contains(s.ClassRoomId));
             }
 
-            student = await query.FirstOrDefaultAsync();
+            student = await query.OrderBy(s => s.ClassRoomId).ThenBy(s => s.RollNumber).FirstOrDefaultAsync();
         }
 
-        if (student == null) return NotFound("Student profile not found.");
+        if (student == null) return NotFound(new { message = "No active student profile is linked to this account." });
 
         var attendances = await _db.Attendances.Where(a => a.StudentId == student.Id).ToListAsync();
         var attPct = attendances.Count > 0
@@ -778,8 +783,13 @@ public class DashboardController : ControllerBase
             {
                 var pct = Math.Round((totalObtained / totalMax) * 100, 1);
                 var gradeScales = await _db.GradeScales.OrderByDescending(g => g.MinPercentage).ToListAsync();
-                var grade = gradeScales.FirstOrDefault(g => pct >= g.MinPercentage && pct <= g.MaxPercentage)?.GradeLetter ?? "B";
-                var status = pct >= 40 ? "Passed" : "Needs Improvement";
+                var grade = Grading.GradeFor(gradeScales, pct) ?? "-";
+                var passedAll = latestExam.ExamSubjects.All(es =>
+                {
+                    var mk = studentMarks.FirstOrDefault(m => m.ExamSubjectId == es.Id);
+                    return mk != null && !mk.IsAbsent && mk.MarksObtained >= es.PassMarks;
+                });
+                var status = passedAll ? "Passed" : "Needs Improvement";
                 latestExamSummary = $"{latestExam.Name}: {status} with Grade {grade} ({pct}%)";
             }
         }

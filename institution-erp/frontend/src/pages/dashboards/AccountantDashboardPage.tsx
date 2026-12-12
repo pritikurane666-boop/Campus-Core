@@ -5,7 +5,7 @@ import '../../utils/chartSetup';
 import { dashboardApi, feesApi } from '../../api/endpoints';
 import StatCard from '../../components/ui/StatCard';
 import { Skeleton, SkeletonStatCard, SkeletonChart, SkeletonTable } from '../../components/common/Skeleton';
-import { DollarSign, AlertCircle, Download, CreditCard } from 'lucide-react';
+import { IndianRupee, AlertCircle, Download, CreditCard } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const AccountantDashboardPage: React.FC = () => {
@@ -58,7 +58,7 @@ export const AccountantDashboardPage: React.FC = () => {
     labels: feeMonths,
     datasets: [
       {
-        label: 'Collected ($/₹)',
+        label: 'Collected (₹)',
         data: feeValues,
         backgroundColor: '#4f46e5',
         borderRadius: 6,
@@ -72,7 +72,7 @@ export const AccountantDashboardPage: React.FC = () => {
     labels: classLabels,
     datasets: [
       {
-        label: 'Outstanding Dues ($/₹)',
+        label: 'Outstanding Dues (₹)',
         data: classDues,
         backgroundColor: '#f43f5e',
         borderRadius: 4,
@@ -118,21 +118,21 @@ export const AccountantDashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Today's Collection"
-          value={`$${(data.collectionToday || 0).toLocaleString()}`}
-          icon={DollarSign}
+          value={`₹${(data.collectionToday || 0).toLocaleString()}`}
+          icon={IndianRupee}
           color="emerald"
           description="Cash, card & online inflow today"
         />
         <StatCard
           title="Month Total Collection"
-          value={`$${(data.collectionThisMonth || 0).toLocaleString()}`}
+          value={`₹${(data.collectionThisMonth || 0).toLocaleString()}`}
           icon={CreditCard}
           color="indigo"
           description="Cumulative month collections"
         />
         <StatCard
           title="Total Pending Dues"
-          value={`$${(data.totalPendingDues || 0).toLocaleString()}`}
+          value={`₹${(data.totalPendingDues || 0).toLocaleString()}`}
           icon={AlertCircle}
           color="amber"
           description="All uncollected student fees"
@@ -216,7 +216,7 @@ export const AccountantDashboardPage: React.FC = () => {
                     <td className="px-4 py-3 font-medium text-slate-800">{p.studentName}</td>
                     <td className="px-4 py-3 text-slate-600">{p.feeHeadName}</td>
                     <td className="px-4 py-3 font-semibold text-emerald-700">
-                      ${p.amount.toLocaleString()}
+                      ₹{p.amount.toLocaleString()}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">
                       <span className="rounded bg-slate-100 px-2 py-0.5 font-medium">{p.mode}</span>

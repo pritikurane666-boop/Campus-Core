@@ -41,6 +41,11 @@ public class AttendanceController : ControllerBase
 
         var isAdmin = _currentUserService.IsInRole("HOD");
 
+        if (targetDate > today)
+        {
+            return BadRequest(new { message = "Attendance cannot be marked for a future date." });
+        }
+
         // Teacher can only edit the same day
         if (!isAdmin && targetDate != today)
         {

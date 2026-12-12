@@ -9,6 +9,7 @@ using InstitutionErp.Application.DTOs;
 using InstitutionErp.Domain.Entities;
 using InstitutionErp.Domain.Enums;
 using InstitutionErp.Infrastructure.Persistence;
+using InstitutionErp.Api.Services;
 
 namespace InstitutionErp.Api.Controllers;
 
@@ -319,31 +320,8 @@ public class StudentsController : ControllerBase
                 _db.Students.Add(student);
                 await _db.SaveChangesAsync();
 
-                // Auto-assign classroom fee structures if any exist
-                var feeStructures = await _db.FeeStructures
-                    .Include(f => f.Items)
-                    .Where(f => f.ClassRoomId == request.ClassRoomId && !f.IsDeleted)
-                    .ToListAsync();
-
-                foreach (var fs in feeStructures)
-                {
-                    foreach (var item in fs.Items.Where(i => !i.IsDeleted))
-                    {
-                        _db.StudentFees.Add(new StudentFee
-                        {
-                            StudentId = student.Id,
-                            FeeStructureItemId = item.Id,
-                            BaseAmount = item.Amount,
-                            DueDate = DateTime.SpecifyKind(item.DueDate, DateTimeKind.Utc),
-                            PaidAmount = 0,
-                            Status = PaymentStatus.Pending
-                        });
-                    }
-                }
-                if (feeStructures.Count > 0)
-                {
-                    await _db.SaveChangesAsync();
-                }
+                // Assign the class's fee plan
+                await FeeAssignment.SyncStudentsAsync(_db, new[] { student.Id });
 
                 // Queue credentials email to student without plaintext password
                 try
@@ -541,6 +519,10 @@ public class StudentsController : ControllerBase
         student.Gender = request.Gender;
         student.BloodGroup = request.BloodGroup;
         student.Address = request.Address;
+        if (student.ClassRoomId != request.ClassRoomId && !await _db.Classes.AnyAsync(c => c.Id == request.ClassRoomId))
+        {
+            return BadRequest(new { message = "Choose a valid class." });
+        }
         student.ClassRoomId = request.ClassRoomId;
         student.Status = request.Status;
 
@@ -552,7 +534,13 @@ public class StudentsController : ControllerBase
             student.GuardianRelation = request.GuardianRelation;
         }
 
+        var classChanged = _db.Entry(student).Property(s => s.ClassRoomId).IsModified;
         await _db.SaveChangesAsync();
+        if (classChanged)
+        {
+            // Unpaid fees of the old class go; the new class's plan is assigned. Paid fees stay on record.
+            await FeeAssignment.SyncStudentsAsync(_db, new[] { student.Id });
+        }
         await _auditLogService.LogAsync("UpdateStudent", "Student", student.Id.ToString(), null, request);
 
         return Ok(new { message = "Student updated successfully." });

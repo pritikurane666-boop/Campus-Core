@@ -10,6 +10,7 @@ using InstitutionErp.Application.DTOs;
 using InstitutionErp.Domain.Entities;
 using InstitutionErp.Domain.Enums;
 using InstitutionErp.Infrastructure.Persistence;
+using InstitutionErp.Api.Services;
 
 namespace InstitutionErp.Api.Controllers;
 
@@ -444,36 +445,13 @@ public class AdmissionsController : ControllerBase
                             .Where(sf => sf.StudentId == existingStudent.Id)
                             .ToListAsync();
 
-                        if (restoredFees.Count > 0)
+                        foreach (var rf in restoredFees)
                         {
-                            foreach (var rf in restoredFees)
-                            {
-                                rf.IsDeleted = false;
-                            }
+                            rf.IsDeleted = false;
                         }
-                        else
-                        {
-                            var feeStructures = await _db.FeeStructures
-                                .Include(f => f.Items)
-                                .Where(f => f.ClassRoomId == admission.DesiredClassRoomId)
-                                .ToListAsync();
-
-                            foreach (var fs in feeStructures)
-                            {
-                                foreach (var item in fs.Items)
-                                {
-                                    _db.StudentFees.Add(new StudentFee
-                                    {
-                                        StudentId = existingStudent.Id,
-                                        FeeStructureItemId = item.Id,
-                                        BaseAmount = item.Amount,
-                                        DueDate = DateTime.SpecifyKind(item.DueDate, DateTimeKind.Utc),
-                                        PaidAmount = 0,
-                                        Status = PaymentStatus.Pending
-                                    });
-                                }
-                            }
-                        }
+                        await _db.SaveChangesAsync();
+                        // Line the restored fees up with the class's current fee plan (paid rows are kept).
+                        await FeeAssignment.SyncStudentsAsync(_db, new[] { existingStudent.Id });
 
                         // Send email notification without plaintext password
                         try
@@ -612,27 +590,9 @@ public class AdmissionsController : ControllerBase
 
                     admission.CreatedStudentId = student.Id;
 
-                    // 3. Auto-assign class fees
-                    var feeStructures = await _db.FeeStructures
-                        .Include(f => f.Items)
-                        .Where(f => f.ClassRoomId == admission.DesiredClassRoomId)
-                        .ToListAsync();
-
-                    foreach (var fs in feeStructures)
-                    {
-                        foreach (var item in fs.Items)
-                        {
-                            _db.StudentFees.Add(new StudentFee
-                            {
-                                StudentId = student.Id,
-                                FeeStructureItemId = item.Id,
-                                BaseAmount = item.Amount,
-                                DueDate = DateTime.SpecifyKind(item.DueDate, DateTimeKind.Utc),
-                                PaidAmount = 0,
-                                Status = PaymentStatus.Pending
-                            });
-                        }
-                    }
+                    // 3. Assign the class's fee plan
+                    await _db.SaveChangesAsync();
+                    await FeeAssignment.SyncStudentsAsync(_db, new[] { student.Id });
 
                     // 4. Send credentials notification to student (fault-tolerant)
                     try

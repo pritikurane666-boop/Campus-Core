@@ -65,7 +65,7 @@ export const FeeDefaultersPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-4">
           <span className="text-xs font-semibold text-rose-600">Total Arrears Balance</span>
-          <p className="mt-1 text-2xl font-bold text-rose-700">${totalOverdue.toLocaleString()}</p>
+          <p className="mt-1 text-2xl font-bold text-rose-700">₹{totalOverdue.toLocaleString()}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <span className="text-xs font-semibold text-slate-500">Defaulter Students</span>
@@ -136,7 +136,7 @@ export const FeeDefaultersPage: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right font-bold text-rose-700">
-                    ${d.totalDue.toLocaleString()}
+                    ₹{d.totalDue.toLocaleString()}
                   </td>
                 </tr>
               ))

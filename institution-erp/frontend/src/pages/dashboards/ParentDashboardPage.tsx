@@ -7,7 +7,7 @@ import { Skeleton, SkeletonStatCard } from '../../components/common/Skeleton';
 import {
   GraduationCap,
   CalendarCheck,
-  DollarSign,
+  IndianRupee,
   Award,
   ArrowLeft,
   ArrowRight,
@@ -876,14 +876,14 @@ export const ParentDashboardPage: React.FC = () => {
         />
         <StatCard
           title="Outstanding Fees"
-          value={`$${totalBalanceDue.toLocaleString()}`}
-          icon={DollarSign}
+          value={`₹${totalBalanceDue.toLocaleString()}`}
+          icon={IndianRupee}
           color={totalBalanceDue > 0 ? 'rose' : 'emerald'}
           trend={{
             value: totalBalanceDue > 0 ? 'Dues Pending' : 'Fully Cleared',
             isPositive: totalBalanceDue === 0,
           }}
-          description={totalBalanceDue > 0 ? `$${totalPaidAll.toLocaleString()} paid towards fees (Click to view)` : 'Zero outstanding dues (Click to view)'}
+          description={totalBalanceDue > 0 ? `₹${totalPaidAll.toLocaleString()} paid towards fees (Click to view)` : 'Zero outstanding dues (Click to view)'}
           onClick={() => setActiveTab('fees')}
         />
         <StatCard
@@ -972,8 +972,8 @@ export const ParentDashboardPage: React.FC = () => {
               : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
           }`}
         >
-          <DollarSign className="h-4 w-4 text-emerald-500" />
-          <span>Fee Ledger & Receipts (${totalBalanceDue.toLocaleString()} Due)</span>
+          <IndianRupee className="h-4 w-4 text-emerald-500" />
+          <span>Fee Ledger & Receipts (₹{totalBalanceDue.toLocaleString()} Due)</span>
         </button>
 
         <button
@@ -1333,7 +1333,7 @@ export const ParentDashboardPage: React.FC = () => {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <DollarSign className="h-5 w-5 text-emerald-600" />
+                <IndianRupee className="h-5 w-5 text-emerald-600" />
                 <span>Student Fee Ledger & Payment Receipts</span>
               </h2>
               <p className="text-xs text-slate-500">
@@ -1348,7 +1348,7 @@ export const ParentDashboardPage: React.FC = () => {
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-4">
                 <p className="text-xs font-semibold text-slate-500">Total Term Fees</p>
                 <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
-                  ${totalPayableAll.toLocaleString()}
+                  ₹{totalPayableAll.toLocaleString()}
                 </p>
                 <p className="mt-1 text-[10px] text-slate-400">Institutional assessment</p>
               </div>
@@ -1356,7 +1356,7 @@ export const ParentDashboardPage: React.FC = () => {
               <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/50 dark:bg-emerald-950/30 p-4">
                 <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Total Amount Paid</p>
                 <p className="mt-1 text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                  ${totalPaidAll.toLocaleString()}
+                  ₹{totalPaidAll.toLocaleString()}
                 </p>
                 <p className="mt-1 text-[10px] text-emerald-600/70">Cleared against invoice</p>
               </div>
@@ -1364,7 +1364,7 @@ export const ParentDashboardPage: React.FC = () => {
               <div className="rounded-xl border border-rose-200 dark:border-rose-900/40 bg-rose-50/50 dark:bg-rose-950/30 p-4">
                 <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">Outstanding Balance Due</p>
                 <p className="mt-1 text-2xl font-black text-rose-600 dark:text-rose-400">
-                  ${totalBalanceDue.toLocaleString()}
+                  ₹{totalBalanceDue.toLocaleString()}
                 </p>
                 <p className="mt-1 text-[10px] text-rose-600/70">
                   {totalBalanceDue === 0 ? 'All fees settled' : 'Payment pending'}
@@ -1399,16 +1399,16 @@ export const ParentDashboardPage: React.FC = () => {
                             {fee.feeHeadName}
                           </td>
                           <td className="px-4 py-3 text-right text-slate-600 dark:text-slate-400">
-                            ${fee.baseAmount.toLocaleString()}
+                            ₹{fee.baseAmount.toLocaleString()}
                           </td>
                           <td className="px-4 py-3 text-right font-semibold text-slate-800 dark:text-slate-200">
-                            ${fee.totalPayable.toLocaleString()}
+                            ₹{fee.totalPayable.toLocaleString()}
                           </td>
                           <td className="px-4 py-3 text-right font-semibold text-emerald-600 dark:text-emerald-400">
-                            ${fee.paidAmount.toLocaleString()}
+                            ₹{fee.paidAmount.toLocaleString()}
                           </td>
                           <td className="px-4 py-3 text-right font-bold text-rose-600 dark:text-rose-400">
-                            ${fee.balanceAmount.toLocaleString()}
+                            ₹{fee.balanceAmount.toLocaleString()}
                           </td>
                           <td className="px-4 py-3 text-center text-slate-500">
                             {fee.dueDate ? new Date(fee.dueDate).toLocaleDateString() : 'N/A'}
@@ -1481,7 +1481,7 @@ export const ParentDashboardPage: React.FC = () => {
                               {p.transactionReference || 'N/A'}
                             </td>
                             <td className="px-4 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
-                              ${p.amount.toLocaleString()}
+                              ₹{p.amount.toLocaleString()}
                             </td>
                             <td className="px-4 py-3 text-center">
                               <button

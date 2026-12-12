@@ -7,6 +7,7 @@ using InstitutionErp.Application.DTOs;
 using InstitutionErp.Domain.Entities;
 using InstitutionErp.Domain.Enums;
 using InstitutionErp.Infrastructure.Persistence;
+using InstitutionErp.Api.Services;
 
 namespace InstitutionErp.Api.Controllers;
 
@@ -34,9 +35,10 @@ public class FeeStructuresController : ControllerBase
             .AsNoTracking();
 
         if (classId.HasValue) query = query.Where(f => f.ClassRoomId == classId.Value);
+        query = query.Where(f => f.Name != FeeAssignment.AdHocPlanName);
 
         var list = await query
-            .OrderBy(f => f.Name)
+            .OrderBy(f => f.ClassRoom.Name).ThenBy(f => f.Name)
             .Select(f => new FeeStructureDto
             {
                 Id = f.Id,
@@ -47,7 +49,7 @@ public class FeeStructuresController : ControllerBase
                 ClassName = f.ClassRoom.FullName,
                 Frequency = f.Frequency,
                 TotalAmount = f.TotalAmount,
-                Items = f.Items.Select(i => new FeeStructureItemDto
+                Items = f.Items.Where(i => !i.IsDeleted).Select(i => new FeeStructureItemDto
                 {
                     Id = i.Id,
                     FeeHeadId = i.FeeHeadId,
@@ -58,105 +60,59 @@ public class FeeStructuresController : ControllerBase
             })
             .ToListAsync();
 
-        if (list.Count == 0)
-        {
-            var currentYear = await _db.AcademicYears.FirstOrDefaultAsync(y => y.IsActive)
-                ?? await _db.AcademicYears.FirstOrDefaultAsync();
-            var targetClass = classId.HasValue ? await _db.Classes.FindAsync(classId.Value) : null;
-            var className = targetClass?.FullName ?? "All Institutional Classes";
-
-            list.Add(new FeeStructureDto
-            {
-                Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
-                Name = "Standard Institutional Fee Structure",
-                AcademicYearId = currentYear?.Id ?? Guid.Empty,
-                AcademicYearName = currentYear?.Name ?? "2026-2027",
-                ClassRoomId = classId ?? Guid.Empty,
-                ClassName = className,
-                Frequency = FeeFrequency.Yearly,
-                TotalAmount = 1500m,
-                Items = new List<FeeStructureItemDto>
-                {
-                    new FeeStructureItemDto
-                    {
-                        Id = Guid.Parse("00000000-0000-0000-0000-000000000002"),
-                        FeeHeadId = Guid.Parse("00000000-0000-0000-0000-000000000002"),
-                        FeeHeadName = "Tuition Fee",
-                        Amount = 500m,
-                        DueDate = DateTime.SpecifyKind(new DateTime(DateTime.UtcNow.Year, 12, 31), DateTimeKind.Utc)
-                    },
-                    new FeeStructureItemDto
-                    {
-                        Id = Guid.Parse("00000000-0000-0000-0000-000000000003"),
-                        FeeHeadId = Guid.Parse("00000000-0000-0000-0000-000000000003"),
-                        FeeHeadName = "Amenities",
-                        Amount = 1000m,
-                        DueDate = DateTime.SpecifyKind(new DateTime(DateTime.UtcNow.Year, 12, 31), DateTimeKind.Utc)
-                    }
-                }
-            });
-        }
-
         return Ok(list);
+    }
+
+    /// <summary>Checks a plan request. Returns an error message, or null when it is valid.</summary>
+    private async Task<(string? Error, Guid YearId)> ValidatePlanAsync(CreateFeeStructureRequest request, Guid? editingId)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name)) return ("Give the fee plan a name.", Guid.Empty);
+        if (string.Equals(request.Name.Trim(), FeeAssignment.AdHocPlanName, StringComparison.OrdinalIgnoreCase))
+            return ("That name is reserved for one-off charges. Choose another name.", Guid.Empty);
+        if (request.Items == null || request.Items.Count == 0) return ("Add at least one fee item.", Guid.Empty);
+        if (request.Items.Any(i => i.Amount < 0)) return ("Fee amounts cannot be negative.", Guid.Empty);
+        if (request.Items.GroupBy(i => i.FeeHeadId).Any(g => g.Count() > 1)) return ("Each fee head can appear only once in a plan.", Guid.Empty);
+
+        if (request.ClassRoomId == Guid.Empty || !await _db.Classes.AnyAsync(c => c.Id == request.ClassRoomId))
+            return ("Choose the class this fee plan is for.", Guid.Empty);
+
+        var yearId = request.AcademicYearId;
+        if (yearId == Guid.Empty) yearId = (await AcademicCalendar.CurrentYearAsync(_db))?.Id ?? Guid.Empty;
+        if (yearId == Guid.Empty || !await _db.AcademicYears.AnyAsync(y => y.Id == yearId))
+            return ("Choose the academic year for this fee plan.", Guid.Empty);
+
+        var headIds = request.Items.Select(i => i.FeeHeadId).Distinct().ToList();
+        var knownHeads = await _db.FeeHeads.CountAsync(h => headIds.Contains(h.Id));
+        if (knownHeads != headIds.Count) return ("One of the fee heads no longer exists. Pick it again from the list.", Guid.Empty);
+
+        var clash = await _db.FeeStructures.AnyAsync(f =>
+            f.ClassRoomId == request.ClassRoomId && f.AcademicYearId == yearId && f.Name != FeeAssignment.AdHocPlanName && (editingId == null || f.Id != editingId));
+        if (clash) return ("This class already has a fee plan for that academic year. Edit that plan instead of adding another.", Guid.Empty);
+
+        return (null, yearId);
     }
 
     [HttpPost]
     [Authorize(Roles = "HOD")]
     public async Task<ActionResult<FeeStructureDto>> Create([FromBody] CreateFeeStructureRequest request)
     {
-        var resolvedHeadIds = new List<(CreateFeeStructureItemRequest Item, Guid HeadId)>();
-        foreach (var it in request.Items)
-        {
-            var head = await _db.FeeHeads.FirstOrDefaultAsync(h => h.Id == it.FeeHeadId);
-            if (head == null)
-            {
-                var headName = it.FeeHeadId == Guid.Parse("00000000-0000-0000-0000-000000000003") ? "Amenities" : "Tuition Fee";
-                head = await _db.FeeHeads.FirstOrDefaultAsync(h => h.Name.ToLower() == headName.ToLower());
-                if (head == null)
-                {
-                    head = new FeeHead
-                    {
-                        Name = headName,
-                        Description = $"{headName} configuration",
-                        IsMandatory = true
-                    };
-                    _db.FeeHeads.Add(head);
-                    await _db.SaveChangesAsync();
-                }
-            }
-            resolvedHeadIds.Add((it, head.Id));
-        }
+        var (error, yearId) = await ValidatePlanAsync(request, null);
+        if (error != null) return BadRequest(new { message = error });
 
-        var academicYearId = request.AcademicYearId;
-        if (academicYearId == Guid.Empty)
-        {
-            var curYear = await _db.AcademicYears.FirstOrDefaultAsync(y => y.IsActive)
-                ?? await _db.AcademicYears.FirstOrDefaultAsync();
-            if (curYear != null) academicYearId = curYear.Id;
-        }
-
-        var classRoomId = request.ClassRoomId;
-        if (classRoomId == Guid.Empty)
-        {
-            var firstClass = await _db.Classes.FirstOrDefaultAsync();
-            if (firstClass != null) classRoomId = firstClass.Id;
-        }
-
-        var total = request.Items.Sum(i => i.Amount);
         var fs = new FeeStructure
         {
-            Name = request.Name,
-            AcademicYearId = academicYearId,
-            ClassRoomId = classRoomId,
+            Name = request.Name.Trim(),
+            AcademicYearId = yearId,
+            ClassRoomId = request.ClassRoomId,
             Frequency = request.Frequency,
-            TotalAmount = total
+            TotalAmount = request.Items.Sum(i => i.Amount)
         };
 
-        foreach (var (it, headId) in resolvedHeadIds)
+        foreach (var it in request.Items)
         {
             fs.Items.Add(new FeeStructureItem
             {
-                FeeHeadId = headId,
+                FeeHeadId = it.FeeHeadId,
                 Amount = it.Amount,
                 DueDate = DateTime.SpecifyKind(it.DueDate, DateTimeKind.Utc)
             });
@@ -165,125 +121,66 @@ public class FeeStructuresController : ControllerBase
         _db.FeeStructures.Add(fs);
         await _db.SaveChangesAsync();
 
-        await _auditLogService.LogAsync("CreateFeeStructure", "FeeStructure", fs.Id.ToString(), null, request);
+        var assigned = await FeeAssignment.SyncClassAsync(_db, fs.ClassRoomId);
+        await _auditLogService.LogAsync("CreateFeeStructure", "FeeStructure", fs.Id.ToString(), null, new { request.Name, request.ClassRoomId, assigned });
 
-        return Ok(new FeeStructureDto { Id = fs.Id, Name = fs.Name, TotalAmount = fs.TotalAmount });
+        return Ok(new FeeStructureDto { Id = fs.Id, Name = fs.Name, ClassRoomId = fs.ClassRoomId, AcademicYearId = fs.AcademicYearId, TotalAmount = fs.TotalAmount });
     }
 
     [HttpPut("{id}")]
     [Authorize(Roles = "HOD")]
     public async Task<ActionResult<FeeStructureDto>> Update(Guid id, [FromBody] CreateFeeStructureRequest request)
     {
-        var resolvedHeadIds = new List<(CreateFeeStructureItemRequest Item, Guid HeadId)>();
-        foreach (var it in request.Items)
-        {
-            var head = await _db.FeeHeads.FirstOrDefaultAsync(h => h.Id == it.FeeHeadId);
-            if (head == null)
-            {
-                var headName = it.FeeHeadId == Guid.Parse("00000000-0000-0000-0000-000000000003") ? "Amenities" : "Tuition Fee";
-                head = await _db.FeeHeads.FirstOrDefaultAsync(h => h.Name.ToLower() == headName.ToLower());
-                if (head == null)
-                {
-                    head = new FeeHead
-                    {
-                        Name = headName,
-                        Description = $"{headName} configuration",
-                        IsMandatory = true
-                    };
-                    _db.FeeHeads.Add(head);
-                    await _db.SaveChangesAsync();
-                }
-            }
-            resolvedHeadIds.Add((it, head.Id));
-        }
-
-        var academicYearId = request.AcademicYearId;
-        if (academicYearId == Guid.Empty)
-        {
-            var curYear = await _db.AcademicYears.FirstOrDefaultAsync(y => y.IsActive)
-                ?? await _db.AcademicYears.FirstOrDefaultAsync();
-            if (curYear != null) academicYearId = curYear.Id;
-        }
-
-        var classRoomId = request.ClassRoomId;
-        if (classRoomId == Guid.Empty)
-        {
-            var firstClass = await _db.Classes.FirstOrDefaultAsync();
-            if (firstClass != null) classRoomId = firstClass.Id;
-        }
-
-        var total = request.Items.Sum(i => i.Amount);
-
         var fs = await _db.FeeStructures
             .Include(f => f.Items)
             .FirstOrDefaultAsync(f => f.Id == id);
+        if (fs == null) return NotFound(new { message = "Fee plan not found." });
 
-        if (fs == null)
+        var (error, yearId) = await ValidatePlanAsync(request, id);
+        if (error != null) return BadRequest(new { message = error });
+
+        var oldClassId = fs.ClassRoomId;
+        fs.Name = request.Name.Trim();
+        fs.AcademicYearId = yearId;
+        fs.ClassRoomId = request.ClassRoomId;
+        fs.Frequency = request.Frequency;
+        fs.TotalAmount = request.Items.Sum(i => i.Amount);
+
+        var existingItemMap = fs.Items.GroupBy(i => i.FeeHeadId).ToDictionary(g => g.Key, g => g.First());
+        var requestedHeadIds = request.Items.Select(i => i.FeeHeadId).ToHashSet();
+
+        foreach (var it in request.Items)
         {
-            fs = new FeeStructure
+            if (existingItemMap.TryGetValue(it.FeeHeadId, out var existingItem))
             {
-                Name = request.Name,
-                AcademicYearId = academicYearId,
-                ClassRoomId = classRoomId,
-                Frequency = request.Frequency,
-                TotalAmount = total
-            };
-            foreach (var (it, headId) in resolvedHeadIds)
+                existingItem.Amount = it.Amount;
+                existingItem.DueDate = DateTime.SpecifyKind(it.DueDate, DateTimeKind.Utc);
+                existingItem.IsDeleted = false;
+            }
+            else
             {
-                fs.Items.Add(new FeeStructureItem
+                _db.FeeStructureItems.Add(new FeeStructureItem
                 {
-                    FeeHeadId = headId,
+                    FeeStructureId = fs.Id,
+                    FeeHeadId = it.FeeHeadId,
                     Amount = it.Amount,
                     DueDate = DateTime.SpecifyKind(it.DueDate, DateTimeKind.Utc)
                 });
             }
-            _db.FeeStructures.Add(fs);
         }
-        else
+
+        foreach (var item in fs.Items.Where(i => !i.IsDeleted && !requestedHeadIds.Contains(i.FeeHeadId)).ToList())
         {
-            fs.Name = request.Name;
-            if (academicYearId != Guid.Empty) fs.AcademicYearId = academicYearId;
-            if (classRoomId != Guid.Empty) fs.ClassRoomId = classRoomId;
-            fs.Frequency = request.Frequency;
-            fs.TotalAmount = total;
-
-            var existingItemMap = fs.Items.GroupBy(i => i.FeeHeadId).ToDictionary(g => g.Key, g => g.First());
-            var requestedHeadIds = resolvedHeadIds.Select(r => r.HeadId).ToHashSet();
-
-            foreach (var (it, headId) in resolvedHeadIds)
-            {
-                if (existingItemMap.TryGetValue(headId, out var existingItem))
-                {
-                    existingItem.Amount = it.Amount;
-                    existingItem.DueDate = DateTime.SpecifyKind(it.DueDate, DateTimeKind.Utc);
-                    existingItem.IsDeleted = false;
-                }
-                else
-                {
-                    var newItem = new FeeStructureItem
-                    {
-                        FeeStructureId = fs.Id,
-                        FeeHeadId = headId,
-                        Amount = it.Amount,
-                        DueDate = DateTime.SpecifyKind(it.DueDate, DateTimeKind.Utc)
-                    };
-                    _db.FeeStructureItems.Add(newItem);
-                }
-            }
-
-            foreach (var item in fs.Items)
-            {
-                if (!requestedHeadIds.Contains(item.FeeHeadId))
-                {
-                    item.IsDeleted = true;
-                }
-            }
+            await FeeAssignment.RetireItemAsync(_db, fs, item);
         }
 
         await _db.SaveChangesAsync();
-        await _auditLogService.LogAsync("UpdateFeeStructure", "FeeStructure", fs.Id.ToString(), null, request);
 
-        return Ok(new FeeStructureDto { Id = fs.Id, Name = fs.Name, TotalAmount = fs.TotalAmount });
+        var changed = await FeeAssignment.SyncClassAsync(_db, fs.ClassRoomId);
+        if (oldClassId != fs.ClassRoomId) changed += await FeeAssignment.SyncClassAsync(_db, oldClassId);
+        await _auditLogService.LogAsync("UpdateFeeStructure", "FeeStructure", fs.Id.ToString(), null, new { request.Name, request.ClassRoomId, changed });
+
+        return Ok(new FeeStructureDto { Id = fs.Id, Name = fs.Name, ClassRoomId = fs.ClassRoomId, AcademicYearId = fs.AcademicYearId, TotalAmount = fs.TotalAmount });
     }
 
     [HttpDelete("{id}")]
@@ -315,6 +212,8 @@ public class FeeStructuresController : ControllerBase
         fs.IsDeleted = true;
 
         await _db.SaveChangesAsync();
+        // If the class still has another plan, its students get that plan's rows.
+        await FeeAssignment.SyncClassAsync(_db, fs.ClassRoomId);
         await _auditLogService.LogAsync("DeleteFeeStructure", "FeeStructure", id.ToString());
 
         return Ok(new { message = "Fee structure deleted successfully." });
@@ -348,24 +247,6 @@ public class FeeHeadsController : ControllerBase
                 IsMandatory = h.IsMandatory
             })
             .ToListAsync();
-
-        if (heads.Count == 0)
-        {
-            heads.Add(new FeeHeadDto
-            {
-                Id = Guid.Parse("00000000-0000-0000-0000-000000000002"),
-                Name = "Tuition Fee",
-                Description = "Basic Academic Tuition Fee (Standard: $500)",
-                IsMandatory = true
-            });
-            heads.Add(new FeeHeadDto
-            {
-                Id = Guid.Parse("00000000-0000-0000-0000-000000000003"),
-                Name = "Amenities",
-                Description = "Campus Facilities & Amenities Fee (Standard: $1000)",
-                IsMandatory = true
-            });
-        }
 
         return Ok(heads);
     }
@@ -521,114 +402,6 @@ public class FeesController : ControllerBase
             })
             .ToListAsync();
 
-        var student = await _db.Students
-            .Include(s => s.User)
-            .Include(s => s.ClassRoom)
-            .FirstOrDefaultAsync(s => s.Id == studentId);
-
-        if (student != null)
-        {
-            var existingHeadNames = fees.Select(f => f.FeeHeadName.ToLower()).ToHashSet();
-            var defaultDueDate = DateTime.SpecifyKind(new DateTime(DateTime.UtcNow.Year, 12, 31), DateTimeKind.Utc);
-
-            var structure = student.ClassRoomId != Guid.Empty
-                ? await _db.FeeStructures.Include(fs => fs.Items).ThenInclude(i => i.FeeHead)
-                    .FirstOrDefaultAsync(fs => fs.ClassRoomId == student.ClassRoomId && !fs.IsDeleted)
-                : null;
-
-            if (structure == null)
-            {
-                structure = await _db.FeeStructures
-                    .Include(fs => fs.Items).ThenInclude(i => i.FeeHead)
-                    .FirstOrDefaultAsync(fs => !fs.IsDeleted);
-            }
-
-            if (structure != null && structure.Items != null)
-            {
-                foreach (var item in structure.Items)
-                {
-                    if (item.FeeHead != null && !existingHeadNames.Contains(item.FeeHead.Name.ToLower()))
-                    {
-                        var prefix = item.FeeHead.Name.ToLower().Contains("amenit")
-                            ? "22222222-2222-2222-2222-"
-                            : (item.FeeHead.Name.ToLower().Contains("tuit")
-                                ? "11111111-1111-1111-1111-"
-                                : $"{item.Id.ToString().Substring(0, 24)}");
-                        var virtualId = Guid.Parse($"{prefix}{student.Id.ToString().Substring(24)}");
-                        fees.Add(new StudentFeeDto
-                        {
-                            Id = virtualId,
-                            StudentId = student.Id,
-                            StudentName = student.User?.FullName ?? "Student",
-                            RollNumber = student.RollNumber,
-                            ClassName = student.ClassRoom?.FullName ?? "Assigned Class",
-                            FeeStructureItemId = item.Id,
-                            FeeHeadName = item.FeeHead.Name,
-                            BaseAmount = item.Amount,
-                            DiscountAmount = 0m,
-                            LateFeeAmount = 0m,
-                            TotalPayable = item.Amount,
-                            PaidAmount = 0m,
-                            BalanceAmount = item.Amount,
-                            DueDate = item.DueDate != default ? item.DueDate : defaultDueDate,
-                            Status = PaymentStatus.Pending,
-                            Payments = new List<FeePaymentDto>()
-                        });
-                        existingHeadNames.Add(item.FeeHead.Name.ToLower());
-                    }
-                }
-            }
-
-            if (!existingHeadNames.Contains("tuition fee"))
-            {
-                var tuitionId = Guid.Parse($"11111111-1111-1111-1111-{student.Id.ToString().Substring(24)}");
-                fees.Add(new StudentFeeDto
-                {
-                    Id = tuitionId,
-                    StudentId = student.Id,
-                    StudentName = student.User?.FullName ?? "Student",
-                    RollNumber = student.RollNumber,
-                    ClassName = student.ClassRoom?.FullName ?? "Assigned Class",
-                    FeeStructureItemId = Guid.Parse("00000000-0000-0000-0000-000000000002"),
-                    FeeHeadName = "Tuition Fee",
-                    BaseAmount = 500m,
-                    DiscountAmount = 0m,
-                    LateFeeAmount = 0m,
-                    TotalPayable = 500m,
-                    PaidAmount = 0m,
-                    BalanceAmount = 500m,
-                    DueDate = defaultDueDate,
-                    Status = PaymentStatus.Pending,
-                    Payments = new List<FeePaymentDto>()
-                });
-                existingHeadNames.Add("tuition fee");
-            }
-
-            if (!existingHeadNames.Contains("amenities"))
-            {
-                var amenitiesId = Guid.Parse($"22222222-2222-2222-2222-{student.Id.ToString().Substring(24)}");
-                fees.Add(new StudentFeeDto
-                {
-                    Id = amenitiesId,
-                    StudentId = student.Id,
-                    StudentName = student.User?.FullName ?? "Student",
-                    RollNumber = student.RollNumber,
-                    ClassName = student.ClassRoom?.FullName ?? "Assigned Class",
-                    FeeStructureItemId = Guid.Parse("00000000-0000-0000-0000-000000000003"),
-                    FeeHeadName = "Amenities",
-                    BaseAmount = 1000m,
-                    DiscountAmount = 0m,
-                    LateFeeAmount = 0m,
-                    TotalPayable = 1000m,
-                    PaidAmount = 0m,
-                    BalanceAmount = 1000m,
-                    DueDate = defaultDueDate,
-                    Status = PaymentStatus.Pending,
-                    Payments = new List<FeePaymentDto>()
-                });
-            }
-        }
-
         return Ok(fees);
     }
 
@@ -642,98 +415,12 @@ public class FeesController : ControllerBase
             .Include(sf => sf.FeeStructureItem).ThenInclude(i => i.FeeHead)
             .FirstOrDefaultAsync(sf => sf.Id == request.StudentFeeId);
 
-        if (studentFee == null)
+        if (studentFee == null) return NotFound(new { message = "This fee item was not found. Refresh the student's fees and try again." });
+
+        if (request.Amount <= 0)
         {
-            var idStr = request.StudentFeeId.ToString();
-            var isTuition = idStr.StartsWith("11111111-1111-1111-1111-");
-            var isAmenities = idStr.StartsWith("22222222-2222-2222-2222-");
-
-            if (isTuition || isAmenities)
-            {
-                var suffix = idStr.Substring(24);
-                var student = await _db.Students
-                    .Include(s => s.User)
-                    .Include(s => s.ClassRoom)
-                    .FirstOrDefaultAsync(s => s.Id.ToString().EndsWith(suffix));
-
-                if (student != null)
-                {
-                    var headName = isTuition ? "Tuition Fee" : "Amenities";
-                    var head = await _db.FeeHeads.FirstOrDefaultAsync(h => h.Name.ToLower() == headName.ToLower());
-                    if (head == null)
-                    {
-                        head = new FeeHead
-                        {
-                            Name = headName,
-                            Description = isTuition ? "Basic Academic Tuition Fee" : "Campus Facilities & Amenities Fee",
-                            IsMandatory = true
-                        };
-                        _db.FeeHeads.Add(head);
-                        await _db.SaveChangesAsync();
-                    }
-
-                    var currentYear = await _db.AcademicYears.FirstOrDefaultAsync(y => y.IsActive)
-                        ?? await _db.AcademicYears.FirstOrDefaultAsync();
-
-                    var structure = student.ClassRoomId != Guid.Empty
-                        ? await _db.FeeStructures.Include(f => f.Items).FirstOrDefaultAsync(f => f.ClassRoomId == student.ClassRoomId)
-                        : null;
-
-                    if (structure == null && student.ClassRoomId != Guid.Empty && currentYear != null)
-                    {
-                        structure = new FeeStructure
-                        {
-                            Name = "Standard Institutional Fee Structure",
-                            AcademicYearId = currentYear.Id,
-                            ClassRoomId = student.ClassRoomId,
-                            Frequency = FeeFrequency.Yearly,
-                            TotalAmount = 1500m
-                        };
-                        _db.FeeStructures.Add(structure);
-                        await _db.SaveChangesAsync();
-                    }
-
-                    var structureItem = structure?.Items.FirstOrDefault(i => i.FeeHeadId == head.Id);
-                    if (structureItem == null && structure != null)
-                    {
-                        structureItem = new FeeStructureItem
-                        {
-                            FeeStructureId = structure.Id,
-                            FeeHeadId = head.Id,
-                            Amount = isTuition ? 500m : 1000m,
-                            DueDate = DateTime.SpecifyKind(new DateTime(DateTime.UtcNow.Year, 12, 31), DateTimeKind.Utc)
-                        };
-                        _db.FeeStructureItems.Add(structureItem);
-                        await _db.SaveChangesAsync();
-                    }
-
-                    studentFee = new StudentFee
-                    {
-                        Id = request.StudentFeeId,
-                        StudentId = student.Id,
-                        FeeStructureItemId = structureItem?.Id ?? Guid.Empty,
-                        BaseAmount = isTuition ? 500m : 1000m,
-                        DueDate = DateTime.SpecifyKind(new DateTime(DateTime.UtcNow.Year, 12, 31), DateTimeKind.Utc),
-                        PaidAmount = 0m,
-                        Status = PaymentStatus.Pending
-                    };
-                    _db.StudentFees.Add(studentFee);
-                    await _db.SaveChangesAsync();
-
-                    await _db.Entry(studentFee).Reference(sf => sf.Student).LoadAsync();
-                    await _db.Entry(studentFee.Student).Reference(s => s.User).LoadAsync();
-                    if (studentFee.Student.ClassRoomId != Guid.Empty)
-                        await _db.Entry(studentFee.Student).Reference(s => s.ClassRoom).LoadAsync();
-                    if (structureItem != null)
-                    {
-                        await _db.Entry(studentFee).Reference(sf => sf.FeeStructureItem).LoadAsync();
-                        await _db.Entry(studentFee.FeeStructureItem).Reference(i => i.FeeHead).LoadAsync();
-                    }
-                }
-            }
+            return BadRequest(new { message = "Payment amount must be greater than zero." });
         }
-
-        if (studentFee == null) return NotFound("Student fee installment not found.");
 
         if (studentFee.BalanceAmount <= 0)
         {
@@ -801,7 +488,7 @@ public class FeesController : ControllerBase
                     Id = payment.Id,
                     StudentFeeId = studentFee.Id,
                     StudentName = studentFee.Student.User.FullName,
-                    FeeHeadName = studentFee.FeeStructureItem?.FeeHead?.Name ?? (request.StudentFeeId.ToString().StartsWith("11111111") ? "Tuition Fee" : "Amenities"),
+                    FeeHeadName = studentFee.FeeStructureItem?.FeeHead?.Name ?? "Fee",
                     Amount = payment.Amount,
                     Mode = payment.Mode,
                     TransactionReference = payment.TransactionReference,
@@ -841,6 +528,38 @@ public class FeesController : ControllerBase
             return NotFound(new { message = "Student not found." });
         }
 
+        // Check every line before anything is written, so a bad line never leaves half a payment behind.
+        if (request.Items.Any(i => i.Amount > 0 && !i.StudentFeeId.HasValue && string.IsNullOrWhiteSpace(i.FeeHeadName)))
+        {
+            return BadRequest(new { message = "Give every one-off charge a name." });
+        }
+
+        foreach (var group in request.Items.Where(i => i.Amount > 0 && i.StudentFeeId.HasValue).GroupBy(i => i.StudentFeeId))
+        {
+            var fee = group.Key.HasValue
+                ? await _db.StudentFees.Include(sf => sf.FeeStructureItem).ThenInclude(i => i.FeeHead).AsNoTracking()
+                    .FirstOrDefaultAsync(sf => sf.Id == group.Key.Value && sf.StudentId == student.Id)
+                : null;
+            if (fee == null)
+            {
+                return BadRequest(new { message = $"\"{group.First().FeeHeadName ?? "Fee item"}\" is not one of this student's fees. Refresh and try again." });
+            }
+            var name = fee.FeeStructureItem?.FeeHead?.Name ?? "This fee";
+            if (fee.BalanceAmount <= 0)
+            {
+                return BadRequest(new { message = $"{name} is already fully paid." });
+            }
+            var asked = group.Sum(i => i.Amount);
+            if (asked > fee.BalanceAmount)
+            {
+                return BadRequest(new { message = $"{name}: payment {asked:N2} is more than the balance due {fee.BalanceAmount:N2}." });
+            }
+        }
+        if (!request.Items.Any(i => i.Amount > 0))
+        {
+            return BadRequest(new { message = "Enter an amount to collect." });
+        }
+
         var strategy = _db.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync<ActionResult<BulkPaymentResponseDto>>(async () =>
         {
@@ -852,99 +571,34 @@ public class FeesController : ControllerBase
             await using var transaction = isRelational ? await _db.Database.BeginTransactionAsync() : null;
             try
             {
-                foreach (var item in request.Items.Where(i => i.Amount > 0))
+                var items = request.Items.Where(i => i.Amount > 0).ToList();
+                var lineNo = 0;
+                foreach (var item in items)
                 {
-                    StudentFee? studentFee = null;
-                    if (item.StudentFeeId.HasValue && item.StudentFeeId.Value != Guid.Empty)
-                    {
-                        studentFee = await _db.StudentFees
+                    StudentFee? studentFee = item.StudentFeeId.HasValue
+                        ? await _db.StudentFees
                             .Include(sf => sf.Student).ThenInclude(s => s.User)
                             .Include(sf => sf.FeeStructureItem).ThenInclude(i => i.FeeHead)
-                            .FirstOrDefaultAsync(sf => sf.Id == item.StudentFeeId.Value);
-                    }
+                            .FirstOrDefaultAsync(sf => sf.Id == item.StudentFeeId.Value && sf.StudentId == student.Id)
+                        : await FeeAssignment.AddOneOffChargeAsync(_db, student, item.FeeHeadName!, item.Amount);
 
                     if (studentFee == null)
                     {
-                        var idStr = item.StudentFeeId?.ToString() ?? "";
-                        var isTuition = idStr.StartsWith("11111111-1111-1111-1111-") || (item.FeeHeadName != null && item.FeeHeadName.ToLower().Contains("tuition"));
-                        var isAmenities = idStr.StartsWith("22222222-2222-2222-2222-") || (item.FeeHeadName != null && item.FeeHeadName.ToLower().Contains("amenit"));
-
-                        string headName = isTuition ? "Tuition Fee" : (isAmenities ? "Amenities" : (item.FeeHeadName ?? "General Fee"));
-                        var head = await _db.FeeHeads.FirstOrDefaultAsync(h => h.Name.ToLower() == headName.ToLower());
-                        if (head == null)
-                        {
-                            head = new FeeHead
-                            {
-                                Name = headName,
-                                Description = $"{headName} component",
-                                IsMandatory = true
-                            };
-                            _db.FeeHeads.Add(head);
-                            await _db.SaveChangesAsync();
-                        }
-
-                        var currentYear = await _db.AcademicYears.FirstOrDefaultAsync(y => y.IsActive)
-                            ?? await _db.AcademicYears.FirstOrDefaultAsync();
-
-                        var structure = student.ClassRoomId != Guid.Empty
-                            ? await _db.FeeStructures.Include(f => f.Items).FirstOrDefaultAsync(f => f.ClassRoomId == student.ClassRoomId && !f.IsDeleted)
-                            : null;
-
-                        if (structure == null && student.ClassRoomId != Guid.Empty && currentYear != null)
-                        {
-                            structure = new FeeStructure
-                            {
-                                Name = "Standard Institutional Fee Structure",
-                                AcademicYearId = currentYear.Id,
-                                ClassRoomId = student.ClassRoomId,
-                                Frequency = FeeFrequency.Yearly,
-                                TotalAmount = 1500m
-                            };
-                            _db.FeeStructures.Add(structure);
-                            await _db.SaveChangesAsync();
-                        }
-
-                        var structureItem = structure?.Items.FirstOrDefault(i => i.FeeHeadId == head.Id);
-                        if (structureItem == null && structure != null)
-                        {
-                            var baseAmt = isTuition ? 500m : (isAmenities ? 1000m : item.Amount);
-                            structureItem = new FeeStructureItem
-                            {
-                                FeeStructureId = structure.Id,
-                                FeeHeadId = head.Id,
-                                Amount = baseAmt,
-                                DueDate = DateTime.SpecifyKind(new DateTime(DateTime.UtcNow.Year, 12, 31), DateTimeKind.Utc)
-                            };
-                            _db.FeeStructureItems.Add(structureItem);
-                            await _db.SaveChangesAsync();
-                        }
-
-                        var totalFeeAmt = isTuition ? 500m : (isAmenities ? 1000m : Math.Max(item.Amount, structureItem?.Amount ?? item.Amount));
-                        var feeIdToUse = (item.StudentFeeId.HasValue && item.StudentFeeId.Value != Guid.Empty) ? item.StudentFeeId.Value : Guid.NewGuid();
-                        studentFee = new StudentFee
-                        {
-                            Id = feeIdToUse,
-                            StudentId = student.Id,
-                            FeeStructureItemId = structureItem?.Id ?? Guid.Empty,
-                            BaseAmount = totalFeeAmt,
-                            DueDate = DateTime.SpecifyKind(new DateTime(DateTime.UtcNow.Year, 12, 31), DateTimeKind.Utc),
-                            PaidAmount = 0m,
-                            Status = PaymentStatus.Pending
-                        };
-                        _db.StudentFees.Add(studentFee);
-                        await _db.SaveChangesAsync();
-
-                        await _db.Entry(studentFee).Reference(sf => sf.Student).LoadAsync();
-                        await _db.Entry(studentFee.Student).Reference(s => s.User).LoadAsync();
-                        if (structureItem != null)
-                        {
-                            await _db.Entry(studentFee).Reference(sf => sf.FeeStructureItem).LoadAsync();
-                            await _db.Entry(studentFee.FeeStructureItem).Reference(i => i.FeeHead).LoadAsync();
-                        }
+                        throw new FeeRuleException($"\"{item.FeeHeadName ?? "Fee item"}\" is not one of this student's fees. Refresh and try again.");
+                    }
+                    if (studentFee.BalanceAmount <= 0)
+                    {
+                        throw new FeeRuleException($"{studentFee.FeeStructureItem?.FeeHead?.Name ?? "This fee"} is already fully paid.");
+                    }
+                    if (item.Amount > studentFee.BalanceAmount)
+                    {
+                        throw new FeeRuleException($"{studentFee.FeeStructureItem?.FeeHead?.Name ?? "This fee"}: payment {item.Amount:N2} is more than the balance due {studentFee.BalanceAmount:N2}.");
                     }
 
-                    var paymentAmt = Math.Min(item.Amount, studentFee.BalanceAmount > 0 ? studentFee.BalanceAmount : item.Amount);
-                    if (paymentAmt <= 0) continue;
+                    var paymentAmt = item.Amount;
+                    lineNo++;
+                    // Receipt numbers are unique, so each line of a combined payment gets its own suffix.
+                    var lineReceiptNo = items.Count == 1 ? receiptNo : $"{receiptNo}-{lineNo}";
 
                     var payment = new FeePayment
                     {
@@ -962,7 +616,7 @@ public class FeesController : ControllerBase
                     var receipt = new FeeReceipt
                     {
                         FeePaymentId = payment.Id,
-                        ReceiptNumber = receiptNo,
+                        ReceiptNumber = lineReceiptNo,
                         IssueDate = payment.PaymentDate
                     };
                     _db.FeeReceipts.Add(receipt);
@@ -978,7 +632,7 @@ public class FeesController : ControllerBase
                         Id = payment.Id,
                         StudentFeeId = studentFee.Id,
                         StudentName = student.User.FullName,
-                        FeeHeadName = studentFee.FeeStructureItem?.FeeHead?.Name ?? (item.FeeHeadName ?? "Fee Component"),
+                        FeeHeadName = studentFee.FeeStructureItem?.FeeHead?.Name ?? "Fee",
                         Amount = payment.Amount,
                         Mode = payment.Mode,
                         TransactionReference = payment.TransactionReference,
@@ -1004,6 +658,15 @@ public class FeesController : ControllerBase
                     Payments = paymentsResult
                 });
             }
+            catch (FeeRuleException ex)
+            {
+                if (transaction != null)
+                {
+                    await transaction.RollbackAsync();
+                }
+                _db.ChangeTracker.Clear();
+                return BadRequest(new { message = ex.Message });
+            }
             catch
             {
                 if (transaction != null)
@@ -1013,6 +676,11 @@ public class FeesController : ControllerBase
                 throw;
             }
         });
+    }
+
+    private sealed class FeeRuleException : Exception
+    {
+        public FeeRuleException(string message) : base(message) { }
     }
 
     [HttpGet("payments/{paymentId}/receipt")]

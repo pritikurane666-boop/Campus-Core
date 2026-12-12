@@ -387,6 +387,15 @@ using (var scope = app.Services.CreateScope())
         var seeder = services.GetRequiredService<DatabaseSeeder>();
         await seeder.SeedAsync();
         Log.Information("Database verification and seeding completed successfully.");
+
+        // Line every active student's fees up with their class's fee plan. Idempotent;
+        // removes only unpaid duplicate/stale rows (soft delete), never paid ones.
+        var activeStudentIds = await db.Students
+            .Where(s => s.Status == InstitutionErp.Domain.Enums.StudentStatus.Active)
+            .Select(s => s.Id)
+            .ToListAsync();
+        var feeChanges = await InstitutionErp.Api.Services.FeeAssignment.SyncStudentsAsync(db, activeStudentIds);
+        if (feeChanges > 0) Log.Information("Fee rows reconciled with class fee plans: {Changes}", feeChanges);
     }
     catch (Exception ex)
     {

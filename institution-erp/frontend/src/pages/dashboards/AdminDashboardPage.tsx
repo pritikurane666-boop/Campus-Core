@@ -8,7 +8,7 @@ import { Skeleton, SkeletonStatCard, SkeletonChart, SkeletonTable } from '../../
 import {
   Users,
   GraduationCap,
-  DollarSign,
+  IndianRupee,
   CalendarCheck,
   AlertTriangle,
   ArrowRight,
@@ -91,7 +91,7 @@ export const AdminDashboardPage: React.FC = () => {
     labels: feeMonths,
     datasets: [
       {
-        label: 'Collected ($/₹)',
+        label: 'Collected (₹)',
         data: feeValues,
         backgroundColor: '#6366f1',
         borderRadius: 6,
@@ -206,10 +206,10 @@ export const AdminDashboardPage: React.FC = () => {
         />
         <StatCard
           title="Month Fee Collection"
-          value={`$${(data.monthlyFeeCollected || 0).toLocaleString()}`}
-          icon={DollarSign}
+          value={`₹${(data.monthlyFeeCollected || 0).toLocaleString()}`}
+          icon={IndianRupee}
           color="amber"
-          trend={{ value: `$${(data.totalPendingFees || 0).toLocaleString()} pending`, isPositive: false }}
+          trend={{ value: `₹${(data.totalPendingFees || 0).toLocaleString()} pending`, isPositive: false }}
           description="Inflow this calendar month"
         />
         <StatCard

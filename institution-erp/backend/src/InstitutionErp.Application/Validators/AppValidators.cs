@@ -181,3 +181,36 @@ public class SaveMarksRequestValidator : AbstractValidator<SaveMarksRequest>
     }
 }
 
+
+public class CreateAcademicYearRequestValidator : AbstractValidator<CreateAcademicYearRequest>
+{
+    public CreateAcademicYearRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(50);
+        RuleFor(x => x.EndDate).GreaterThan(x => x.StartDate).WithMessage("The year must end after it starts.");
+    }
+}
+
+public class UpdateAcademicYearRequestValidator : AbstractValidator<UpdateAcademicYearRequest>
+{
+    public UpdateAcademicYearRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(50);
+        RuleFor(x => x.EndDate).GreaterThan(x => x.StartDate).WithMessage("The year must end after it starts.");
+    }
+}
+
+public class CreateFeeStructureRequestValidator : AbstractValidator<CreateFeeStructureRequest>
+{
+    public CreateFeeStructureRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.ClassRoomId).NotEmpty().WithMessage("Choose the class this fee plan is for.");
+        RuleFor(x => x.Items).NotEmpty().WithMessage("Add at least one fee item.");
+        RuleForEach(x => x.Items).ChildRules(item =>
+        {
+            item.RuleFor(i => i.FeeHeadId).NotEmpty().WithMessage("Pick a fee head for every item.");
+            item.RuleFor(i => i.Amount).GreaterThanOrEqualTo(0).WithMessage("Fee amounts cannot be negative.");
+        });
+    }
+}

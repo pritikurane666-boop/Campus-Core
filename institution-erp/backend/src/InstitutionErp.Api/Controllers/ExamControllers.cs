@@ -7,6 +7,7 @@ using InstitutionErp.Application.DTOs;
 using InstitutionErp.Domain.Entities;
 using InstitutionErp.Domain.Enums;
 using InstitutionErp.Infrastructure.Persistence;
+using InstitutionErp.Api.Services;
 
 namespace InstitutionErp.Api.Controllers;
 
@@ -667,7 +668,7 @@ public class ResultsController : ControllerBase
             .ToListAsync();
 
         var gradeScales = await _db.GradeScales.OrderByDescending(g => g.MinPercentage).ToListAsync();
-        var allClassStudents = await _db.Students.Where(s => s.ClassRoomId == student.ClassRoomId).ToListAsync();
+        var allClassStudents = await _db.Students.Where(s => s.ClassRoomId == student.ClassRoomId && (s.Status == StudentStatus.Active || s.Id == student.Id)).ToListAsync();
 
         var attendances = await _db.Attendances.Where(a => a.StudentId == studentId).ToListAsync();
         var attPct = attendances.Count > 0
@@ -702,7 +703,7 @@ public class ResultsController : ControllerBase
                 totalMax += es.MaxMarks;
 
                 var subPct = es.MaxMarks > 0 ? (obtained / es.MaxMarks) * 100 : 0;
-                var gradeLetter = gradeScales.FirstOrDefault(g => subPct >= g.MinPercentage && subPct <= g.MaxPercentage)?.GradeLetter ?? "N/A";
+                var gradeLetter = absent ? "ABS" : Grading.GradeFor(gradeScales, subPct) ?? "N/A";
 
                 subjectResults.Add(new SubjectResultDto
                 {
@@ -719,17 +720,15 @@ public class ResultsController : ControllerBase
             }
 
             var overallPct = totalMax > 0 ? Math.Round((totalObtained / totalMax) * 100, 2) : 0;
-            var overallGrade = gradeScales.FirstOrDefault(g => overallPct >= g.MinPercentage && overallPct <= g.MaxPercentage)?.GradeLetter ?? "F";
+            var overallGrade = Grading.GradeFor(gradeScales, overallPct) ?? "F";
             var isOverallPassed = subjectResults.All(sr => sr.IsPassed);
 
             // Calculate class rank
-            var classTotals = allClassStudents.Select(cs =>
-            {
-                var csTotal = marks.Where(m => m.StudentId == cs.Id && !m.IsAbsent).Sum(m => m.MarksObtained);
-                return new { StudentId = cs.Id, Total = csTotal };
-            }).OrderByDescending(x => x.Total).ToList();
+            var classTotals = allClassStudents
+                .Select(cs => (cs.Id, marks.Where(m => m.StudentId == cs.Id && !m.IsAbsent).Sum(m => m.MarksObtained)))
+                .ToList();
 
-            var rank = classTotals.FindIndex(x => x.StudentId == studentId) + 1;
+            var rank = Grading.RankOf(classTotals, studentId);
 
             resultList.Add(new StudentExamResultDto
             {
@@ -825,14 +824,25 @@ public class ResultsController : ControllerBase
         var pct = totalMax > 0 ? (totalObtained / totalMax) * 100 : 0;
 
         var gradeScales = await _db.GradeScales.OrderByDescending(g => g.MinPercentage).ToListAsync();
-        var grade = gradeScales.FirstOrDefault(g => pct >= g.MinPercentage && pct <= g.MaxPercentage)?.GradeLetter ?? "F";
+        var grade = Grading.GradeFor(gradeScales, pct) ?? "F";
 
         var attendances = await _db.Attendances.Where(a => a.StudentId == studentId).ToListAsync();
         var attPct = attendances.Count > 0
             ? Math.Round((decimal)attendances.Count(a => a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late) / attendances.Count * 100, 1)
             : 100m;
 
-        var pdfBytes = await _pdfService.GenerateReportCardPdfAsync(student, exam, resultsList, attPct, grade, totalObtained, totalMax, pct, 1);
+        var examSubjectIds = exam.ExamSubjects.Select(es => es.Id).ToList();
+        var classTotals = (await _db.ExamMarks
+                .Where(m => examSubjectIds.Contains(m.ExamSubjectId) && !m.IsAbsent)
+                .Select(m => new { m.StudentId, m.MarksObtained })
+                .ToListAsync())
+            .GroupBy(m => m.StudentId)
+            .Select(g => (g.Key, g.Sum(m => m.MarksObtained)))
+            .ToList();
+        if (!classTotals.Any(t => t.Key == studentId)) classTotals.Add((studentId, 0m));
+        var rank = Grading.RankOf(classTotals, studentId);
+
+        var pdfBytes = await _pdfService.GenerateReportCardPdfAsync(student, exam, resultsList, attPct, grade, totalObtained, totalMax, pct, rank);
 
         return File(pdfBytes, "application/pdf", $"ReportCard_{exam.Name.Replace(" ", "_")}_{student.RollNumber}.pdf");
     }
@@ -921,7 +931,7 @@ public class ResultsController : ControllerBase
                 stTotalMax += es.MaxMarks;
 
                 var subPct = es.MaxMarks > 0 ? (obtained / es.MaxMarks) * 100 : 0;
-                var gradeLetter = gradeScales.FirstOrDefault(g => subPct >= g.MinPercentage && subPct <= g.MaxPercentage)?.GradeLetter ?? (absent ? "ABS" : "F");
+                var gradeLetter = absent ? "ABS" : Grading.GradeFor(gradeScales, subPct) ?? "F";
 
                 subjectMap[es.SubjectId.ToString()] = new ClassSubjectMarkDto
                 {
@@ -938,7 +948,7 @@ public class ResultsController : ControllerBase
             }
 
             var stPct = stTotalMax > 0 ? Math.Round((stTotalObtained / stTotalMax) * 100, 2) : 0;
-            var stOverallGrade = gradeScales.FirstOrDefault(g => stPct >= g.MinPercentage && stPct <= g.MaxPercentage)?.GradeLetter ?? "F";
+            var stOverallGrade = Grading.GradeFor(gradeScales, stPct) ?? "F";
 
             var stAttList = attendances.Where(a => a.StudentId == st.Id).ToList();
             var stAttPct = stAttList.Count > 0
@@ -961,10 +971,10 @@ public class ResultsController : ControllerBase
         }
 
         // Calculate class ranks based on TotalMarksObtained
-        var ranked = studentResults.OrderByDescending(sr => sr.TotalMarksObtained).ToList();
-        for (int i = 0; i < ranked.Count; i++)
+        // Equal totals share a rank (1, 1, 3)
+        foreach (var sr in studentResults)
         {
-            ranked[i].ClassRank = i + 1;
+            sr.ClassRank = studentResults.Count(o => o.TotalMarksObtained > sr.TotalMarksObtained) + 1;
         }
 
         // Analytics
@@ -975,6 +985,7 @@ public class ResultsController : ControllerBase
         var passPercentage = totalStudents > 0 ? Math.Round((decimal)passedStudents / totalStudents * 100, 1) : 0;
         var classAveragePct = totalStudents > 0 ? Math.Round(studentResults.Average(sr => sr.Percentage), 1) : 0;
 
+        var ranked = studentResults.OrderBy(sr => sr.ClassRank).ThenBy(sr => sr.RollNumber).ToList();
         var highestScorer = ranked.FirstOrDefault();
         var lowestScorer = ranked.LastOrDefault();
 
