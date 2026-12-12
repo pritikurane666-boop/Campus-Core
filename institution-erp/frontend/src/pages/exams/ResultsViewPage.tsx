@@ -1,9 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { examsApi } from '../../api/endpoints';
 import { useAuth } from '../../store/authContext';
-import { ClassStudentResult, ClassExamReport } from '../../types';
+import { ClassStudentResult } from '../../types';
 import StatCard from '../../components/ui/StatCard';
 import {
   Award,
@@ -11,17 +11,12 @@ import {
   FileSpreadsheet,
   Printer,
   Search,
-  Filter,
   CheckCircle2,
   XCircle,
   Calendar,
   Users,
   TrendingUp,
   BarChart3,
-  BookOpen,
-  ArrowRight,
-  ShieldCheck,
-  AlertCircle,
   Sparkles,
 } from 'lucide-react';
 
@@ -120,7 +115,7 @@ export const ResultsViewPage: React.FC = () => {
     try {
       setDownloadingStudentId(studentId);
       await examsApi.downloadReportCard(selectedExamId, studentId, studentName);
-    } catch (err: any) {
+    } catch  {
       alert('Failed to generate QuestPDF report card. Ensure marks have been submitted.');
     } finally {
       setDownloadingStudentId(null);

@@ -52,7 +52,7 @@ export const Modal: React.FC<ModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity animate-fade-in"
@@ -64,7 +64,7 @@ export const Modal: React.FC<ModalProps> = ({
         className={`relative w-full ${sizeClass} bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden transform animate-scale-in z-10 max-h-[90vh] flex flex-col`}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-150 dark:border-slate-800">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-150 dark:border-slate-800">
           <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
             {title}
           </h3>
@@ -77,7 +77,7 @@ export const Modal: React.FC<ModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-6 overflow-y-auto overflow-x-hidden">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto overflow-x-hidden">{children}</div>
       </div>
     </div>
   );

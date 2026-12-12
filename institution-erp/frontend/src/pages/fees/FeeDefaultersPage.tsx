@@ -23,7 +23,7 @@ export const FeeDefaultersPage: React.FC = () => {
     try {
       setIsExporting(true);
       await feesApi.exportDefaultersCsv(selectedClassId || undefined);
-    } catch (err) {
+    } catch  {
       alert('Failed to export fee defaulters CSV');
     } finally {
       setIsExporting(false);

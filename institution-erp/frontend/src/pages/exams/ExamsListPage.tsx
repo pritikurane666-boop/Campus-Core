@@ -10,7 +10,6 @@ import {
   Plus,
   Calendar,
   CheckCircle2,
-  Lock,
   ArrowRight,
   Eye,
   BookOpen,
@@ -18,12 +17,7 @@ import {
   Trash2,
   Download,
   Printer,
-  FileText,
-  Percent,
-  Trophy,
   AlertCircle,
-  AlertTriangle,
-  X,
   ArrowLeft,
   Bell,
 } from 'lucide-react';
@@ -401,8 +395,8 @@ export const ExamsListPage: React.FC = () => {
                   </div>
 
                   {/* Subject Marks Table - Full Width with Complete Alignment */}
-                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                    <table className="w-full text-left text-xs divide-y divide-slate-200">
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-x-auto">
+                    <table className="w-full min-w-[720px] text-left text-xs divide-y divide-slate-200">
                       <thead>
                         <tr className="bg-slate-50 font-bold uppercase tracking-wider text-slate-600 text-[11px]">
                           <th className="px-4 py-3.5 text-center w-12 text-slate-400 font-mono">#</th>

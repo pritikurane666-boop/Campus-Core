@@ -4,7 +4,7 @@ import { adminApi } from '../../api/endpoints';
 import { User } from '../../types';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
-import { Shield, Plus, Search, CheckCircle, XCircle, Key, UserCheck, ShieldAlert, Filter, RefreshCw } from 'lucide-react';
+import { Shield, Plus, Search, CheckCircle, XCircle, Key, Filter, RefreshCw } from 'lucide-react';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 const ALL_ROLES = ['HOD', 'Teacher'];

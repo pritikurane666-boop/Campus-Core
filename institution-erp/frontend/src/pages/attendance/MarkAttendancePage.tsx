@@ -5,12 +5,9 @@ import { attendanceApi, academicApi, studentsApi } from '../../api/endpoints';
 import {
   CheckCircle2,
   XCircle,
-  Clock,
-  Calendar,
   CheckCheck,
   Save,
   Users,
-  AlertCircle,
   RotateCcw,
   LayoutGrid,
   List,

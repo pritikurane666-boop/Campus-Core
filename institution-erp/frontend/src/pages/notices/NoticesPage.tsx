@@ -2,10 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { noticesApi, academicApi } from '../../api/endpoints';
-import { Notice } from '../../types';
+
 import Modal from '../../components/ui/Modal';
 import { Skeleton } from '../../components/common/Skeleton';
-import { Bell, Pin, Plus, Trash2, Calendar, Users, Filter, BookOpen, Award, ArrowLeft } from 'lucide-react';
+import { Pin, Plus, Trash2, Calendar, Filter, BookOpen, Award, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 

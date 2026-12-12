@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { academicApi, teachersApi } from '../../api/endpoints';
-import { ClassRoom, Subject, Student, Teacher } from '../../types';
+import { ClassRoom, Subject } from '../../types';
 import Modal from '../../components/ui/Modal';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { Skeleton } from '../../components/common/Skeleton';
@@ -14,17 +14,11 @@ import {
   Trash2,
   ExternalLink,
   Search,
-  User,
-  CheckCircle2,
   GraduationCap,
-  Sparkles,
-  ArrowRight,
   Mail,
   Phone,
-  Layers,
   UserCheck,
   Award,
-  ShieldCheck,
   AlertCircle,
 } from 'lucide-react';
 
@@ -1004,7 +998,7 @@ export const ClassesPage: React.FC = () => {
 
                 {/* Students Table */}
                 <div className="rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="max-h-[380px] overflow-y-auto">
+                  <div className="max-h-[380px] overflow-auto">
                     <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                       <thead className="bg-slate-50 sticky top-0 z-10 uppercase tracking-wider text-[11px] text-slate-500 font-semibold">
                         <tr>

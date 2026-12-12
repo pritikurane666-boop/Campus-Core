@@ -4,7 +4,7 @@ import { adminApi } from '../../api/endpoints';
 import { AuditLog } from '../../types';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
-import { ShieldAlert, Eye, Search, Filter, RefreshCw, CheckCircle, Clock } from 'lucide-react';
+import { Eye, Search, Filter, RefreshCw, CheckCircle } from 'lucide-react';
 
 const COMMON_ACTIONS = [
   'Login',

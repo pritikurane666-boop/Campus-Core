@@ -54,7 +54,7 @@ export const NotificationDropdown: React.FC = () => {
       {isOpen && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setIsOpen(false)} />
-          <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-40 overflow-hidden transform animate-scale-in origin-top-right">
+          <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 mt-2 sm:w-96 max-h-[80vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-40 overflow-hidden transform animate-scale-in origin-top-right">
             <div className="p-4 border-b border-slate-150 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <h4 className="font-semibold text-slate-900 dark:text-slate-100 text-sm">Notifications</h4>

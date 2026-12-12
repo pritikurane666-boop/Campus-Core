@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { admissionsApi, academicApi } from '../../api/endpoints';
+import { admissionsApi } from '../../api/endpoints';
 import { Admission } from '../../types';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
 import { CredentialSlipModal, CredentialSlipData } from '../../components/common/CredentialSlipModal';
-import { CheckCircle2, XCircle, Clock, FileText, Search, Filter, Eye, Check, X, Download, ExternalLink, Trash2, AlertTriangle, GraduationCap, Copy, KeyRound } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, FileText, Search, Filter, Eye, Check, X, Download, ExternalLink, Trash2, AlertTriangle, GraduationCap } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getErrorMessage } from '../../utils/errorMessage';
 
@@ -27,7 +27,7 @@ export const AdmissionsQueuePage: React.FC = () => {
     try {
       setDownloadingDocId(docId);
       await admissionsApi.downloadDocument(docId, fileName);
-    } catch (err) {
+    } catch  {
       alert('Failed to download document.');
     } finally {
       setDownloadingDocId(null);
@@ -37,7 +37,7 @@ export const AdmissionsQueuePage: React.FC = () => {
   const handleViewDocument = async (docId: string) => {
     try {
       await admissionsApi.viewDocument(docId);
-    } catch (err) {
+    } catch  {
       alert('Failed to open document preview.');
     }
   };
@@ -46,7 +46,7 @@ export const AdmissionsQueuePage: React.FC = () => {
     try {
       setIsExporting(true);
       await admissionsApi.exportCsv(statusFilter || undefined);
-    } catch (err) {
+    } catch  {
       alert('Failed to export admissions CSV');
     } finally {
       setIsExporting(false);

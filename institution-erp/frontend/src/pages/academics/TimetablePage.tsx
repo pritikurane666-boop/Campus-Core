@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { timetableApi, academicApi, teachersApi, dashboardApi, studentsApi } from '../../api/endpoints';
-import { TimetableEntry } from '../../types';
+
 import Modal from '../../components/ui/Modal';
 import { Skeleton } from '../../components/common/Skeleton';
-import { Calendar, Plus, Trash2, Clock, MapPin, User, BookOpen, Lock, Unlock, ShieldAlert, CheckCircle2, AlertTriangle, Layers, UserCheck, Award, Bell, ArrowLeft } from 'lucide-react';
+import { Plus, Trash2, Clock, MapPin, User, BookOpen, Lock, Unlock, AlertTriangle, Layers, UserCheck, Award, Bell, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
@@ -836,7 +836,7 @@ export const TimetablePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700">Start Time</label>
               <input

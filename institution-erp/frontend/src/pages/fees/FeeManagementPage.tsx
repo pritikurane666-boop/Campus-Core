@@ -16,10 +16,8 @@ import {
   Plus,
   Edit2,
   Trash2,
-  Settings,
   DollarSign,
   ShieldCheck,
-  Calendar,
 } from 'lucide-react';
 
 export const FeeManagementPage: React.FC = () => {
@@ -203,7 +201,7 @@ export const FeeManagementPage: React.FC = () => {
   const handleDownloadReceipt = async (paymentId: string, receiptNo: string) => {
     try {
       await feesApi.downloadReceipt(paymentId, receiptNo);
-    } catch (err) {
+    } catch  {
       alert('Failed to download receipt PDF.');
     }
   };

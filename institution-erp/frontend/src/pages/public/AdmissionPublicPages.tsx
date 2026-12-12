@@ -5,11 +5,7 @@ import {
   CheckCircle2,
   Upload,
   ArrowRight,
-  Search,
-  Clock,
-  Check,
   XCircle,
-  FileText,
 } from 'lucide-react';
 import { getErrorMessage } from '../../utils/errorMessage';
 

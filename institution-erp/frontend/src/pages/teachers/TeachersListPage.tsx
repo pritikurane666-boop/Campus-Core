@@ -5,7 +5,7 @@ import { Teacher, CreateTeacherResponse, ResetPasswordResponse } from '../../typ
 import Modal from '../../components/ui/Modal';
 import { SkeletonTeacherCard } from '../../components/common/Skeleton';
 import { CredentialSlipModal, CredentialSlipData } from '../../components/common/CredentialSlipModal';
-import { Users, Plus, BookOpen, CheckCircle, Mail, Phone, Award, Calendar, Trash2, X, KeyRound, Copy, Check, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { Plus, BookOpen, Mail, Phone, Award, Calendar, Trash2, X, KeyRound, Copy, Check, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 

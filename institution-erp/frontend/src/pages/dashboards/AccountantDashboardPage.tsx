@@ -5,7 +5,7 @@ import '../../utils/chartSetup';
 import { dashboardApi, feesApi } from '../../api/endpoints';
 import StatCard from '../../components/ui/StatCard';
 import { Skeleton, SkeletonStatCard, SkeletonChart, SkeletonTable } from '../../components/common/Skeleton';
-import { DollarSign, AlertCircle, FileText, Download, CheckCircle, CreditCard, ArrowRight } from 'lucide-react';
+import { DollarSign, AlertCircle, Download, CreditCard } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const AccountantDashboardPage: React.FC = () => {
@@ -21,7 +21,7 @@ export const AccountantDashboardPage: React.FC = () => {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="space-y-2">
             <Skeleton className="h-7 w-64" />
-            <Skeleton className="h-4 w-96" />
+            <Skeleton className="h-4 w-96 max-w-full" />
           </div>
           <div className="flex items-center gap-2">
             <Skeleton className="h-9 w-32 rounded-lg" />
@@ -83,7 +83,7 @@ export const AccountantDashboardPage: React.FC = () => {
   const handleDownloadReceipt = async (paymentId: string, receiptNo?: string) => {
     try {
       await feesApi.downloadReceipt(paymentId, receiptNo || 'Receipt');
-    } catch (err) {
+    } catch  {
       alert('Failed to download PDF receipt. Please check server logs.');
     }
   };

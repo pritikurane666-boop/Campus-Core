@@ -15,7 +15,6 @@ import {
   User,
   Users,
   Sparkles,
-  CheckCircle2,
   AlertCircle,
   FileText,
   FileSpreadsheet,
@@ -25,7 +24,6 @@ import {
   Layers,
   ChevronRight,
   ShieldCheck,
-  Percent,
   Printer,
   Eye,
   X,
@@ -36,9 +34,6 @@ import {
   RefreshCw,
   Bell,
   Clock,
-  BookOpen,
-  ExternalLink,
-  ArrowUpRight,
 } from 'lucide-react';
 import { useAuth } from '../../store/authContext';
 import { Student, StudentExamResult, TimetableEntry, Notice } from '../../types';
@@ -1799,7 +1794,7 @@ export const ParentDashboardPage: React.FC = () => {
               </div>
 
               {/* Subject Results Table */}
-              <div className="overflow-hidden rounded-lg border border-slate-200">
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                   <thead className="bg-slate-100 font-bold uppercase text-slate-600">
                     <tr>
@@ -1882,7 +1877,7 @@ export const ParentDashboardPage: React.FC = () => {
               </div>
 
               {/* Signatures & Verification Seal */}
-              <div className="mt-12 pt-6 border-t border-slate-200 grid grid-cols-3 gap-8 text-center text-xs">
+              <div className="mt-12 pt-6 border-t border-slate-200 grid grid-cols-3 gap-3 sm:gap-8 text-center text-[10px] sm:text-xs">
                 <div>
                   <div className="h-10 border-b border-dashed border-slate-400" />
                   <p className="mt-2 font-bold text-slate-800">Class Teacher</p>
