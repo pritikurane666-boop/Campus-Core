@@ -181,7 +181,7 @@ export const ResultsViewPage: React.FC = () => {
       </div>
 
       {/* Select Examination Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Selected Examination:
@@ -192,7 +192,7 @@ export const ResultsViewPage: React.FC = () => {
               setSelectedExamId(e.target.value);
               setSearchParams({ examId: e.target.value });
             }}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 focus:border-indigo-500 focus:outline-none min-w-[260px]"
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 focus:border-indigo-500 focus:outline-none w-full sm:w-auto sm:min-w-[260px]"
           >
             <option value="">-- Choose Examination --</option>
             {exams?.map((ex) => (
@@ -204,7 +204,7 @@ export const ResultsViewPage: React.FC = () => {
         </div>
 
         {classReport && (
-          <div className="flex items-center gap-3 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
             <span className="flex items-center gap-1">
               <Calendar className="h-3.5 w-3.5 text-slate-400" />
               {new Date(classReport.startDate).toLocaleDateString()} -{' '}

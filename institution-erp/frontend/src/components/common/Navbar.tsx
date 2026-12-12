@@ -75,7 +75,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
               <Menu className="w-5 h-5" />
             </button>
             <div>
-              <h1 className="text-base sm:text-lg font-bold bg-gradient-to-r from-primary-600 to-indigo-600 bg-clip-text text-transparent">
+              <h1 className="whitespace-nowrap text-base sm:text-lg font-bold bg-gradient-to-r from-primary-600 to-indigo-600 bg-clip-text text-transparent">
                 Campus Core ERP
               </h1>
               <p className="hidden sm:block text-[11px] text-slate-400 dark:text-slate-500 leading-none">

@@ -25,7 +25,9 @@ export const StudentsListPage: React.FC = () => {
 
   const [viewMode, setViewMode] = useState<'table' | 'cards'>(() => {
     const saved = localStorage.getItem('students_view_mode');
-    return saved === 'cards' ? 'cards' : 'table';
+    if (saved === 'cards' || saved === 'table') return saved;
+    // No saved choice yet: cards read better than a wide table on phones
+    return window.matchMedia('(max-width: 639px)').matches ? 'cards' : 'table';
   });
 
   const handleViewModeChange = (mode: 'table' | 'cards') => {
