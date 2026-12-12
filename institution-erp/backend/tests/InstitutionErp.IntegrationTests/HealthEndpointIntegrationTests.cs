@@ -43,12 +43,13 @@ public class HealthEndpointIntegrationTests : IClassFixture<WebApplicationFactor
     }
 
     [Fact]
-    public async Task AdminLogin_RouteExists_ReturnsBadRequest_WhenEmptyCredentials()
+    public async Task AdminLogin_RouteRemoved_ReturnsNotFound()
     {
+        // The password-only admin route was removed: admins sign in through /auth/login like everyone else.
         var client = _factory.CreateClient();
-        var content = new StringContent("{\"email\":\"\",\"password\":\"\"}", System.Text.Encoding.UTF8, "application/json");
+        var content = new StringContent("{\"email\":\"a@b.c\",\"password\":\"secret123\"}", System.Text.Encoding.UTF8, "application/json");
         var response = await client.PostAsync("/api/v1/auth/admin-login", content);
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

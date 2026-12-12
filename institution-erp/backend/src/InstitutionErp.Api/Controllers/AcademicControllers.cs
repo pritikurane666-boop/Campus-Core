@@ -664,6 +664,7 @@ public class ClassesController : ControllerBase
     }
 
     [HttpGet("{id}/students")]
+    [Authorize(Roles = "HOD,Teacher")] // roster holds contact details, addresses and guardians: not for students
     public async Task<ActionResult<List<StudentDto>>> GetClassStudents(Guid id)
     {
         var students = await _db.Students

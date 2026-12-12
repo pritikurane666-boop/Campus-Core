@@ -83,6 +83,11 @@ public class AuthController : ControllerBase
     //  LOGIN
     // ═══════════════════════════════════════════════════════════════════════
 
+    private const string InvalidLoginMessage = "Invalid email, ID, or password.";
+
+    // BCrypt hash of a random throwaway value, used to equalise timing for unknown accounts.
+    private static readonly string DummyHash = BCrypt.Net.BCrypt.EnhancedHashPassword(Guid.NewGuid().ToString(), 12);
+
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting("auth-limit")]
@@ -118,31 +123,26 @@ public class AuthController : ControllerBase
             if (matchedTeacher?.User != null) user = matchedTeacher.User;
         }
 
-        // Generic: don't reveal whether the user exists
+        // Generic: don't reveal whether the user exists. Burn a hash check anyway so the
+        // response time does not give away unknown accounts.
         if (user == null)
-            return Unauthorized(new { message = "Invalid email, ID, or password." });
-
-        if (!user.IsActive || user.IsDeleted)
-            return Unauthorized(new { message = "Your account has been deactivated. Please contact administrator." });
-
-        // Lockout check
-        if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTime.UtcNow)
         {
-            var remaining = (user.LockoutEnd.Value - DateTime.UtcNow).Minutes;
-            return StatusCode(StatusCodes.Status423Locked,
-                new { message = $"Account locked due to excessive failed attempts. Try again in {remaining + 1} minutes." });
+            _passwordHasher.VerifyPassword(request.Password ?? string.Empty, DummyHash);
+            return Unauthorized(new { message = InvalidLoginMessage });
         }
 
-        // 2. Password verification
+        // 2. Password verification. Account state (locked / deactivated) is only revealed
+        //    to someone who already knows the password, so the form can't be used to probe accounts.
         var reqPass = request.Password ?? string.Empty;
+        var isLocked = user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTime.UtcNow;
         bool passwordMatches = _passwordHasher.VerifyPassword(reqPass, user.PasswordHash);
 
-        // Fallback for legacy DefaultPassword (remove this block once DECISIONS.md cleanup is done)
-        if (!passwordMatches && !string.IsNullOrEmpty(user.DefaultPassword) && reqPass == user.DefaultPassword)
+        if (isLocked)
         {
-            passwordMatches = true;
-            user.PasswordHash = _passwordHasher.HashPassword(reqPass);
-            await _db.SaveChangesAsync();
+            if (!passwordMatches) return Unauthorized(new { message = InvalidLoginMessage });
+            var remaining = (int)Math.Ceiling((user.LockoutEnd!.Value - DateTime.UtcNow).TotalMinutes);
+            return StatusCode(StatusCodes.Status423Locked,
+                new { message = $"Account locked due to excessive failed attempts. Try again in {remaining} minute(s)." });
         }
 
         if (!passwordMatches)
@@ -150,15 +150,20 @@ public class AuthController : ControllerBase
             user.AccessFailedCount++;
             if (user.AccessFailedCount >= 5)
             {
+                user.AccessFailedCount = 0;
                 user.LockoutEnd = DateTime.UtcNow.AddMinutes(15);
                 await _db.SaveChangesAsync();
                 await _auditLogService.LogAsync("AccountLockout", "User", user.Id.ToString(), null, new { reason = "5 failed password attempts" });
-                return StatusCode(StatusCodes.Status423Locked,
-                    new { message = "Account locked for 15 minutes due to multiple failed login attempts." });
             }
-            await _db.SaveChangesAsync();
-            return Unauthorized(new { message = "Invalid email, ID, or password." });
+            else
+            {
+                await _db.SaveChangesAsync();
+            }
+            return Unauthorized(new { message = InvalidLoginMessage });
         }
+
+        if (!user.IsActive || user.IsDeleted)
+            return Unauthorized(new { message = "Your account has been deactivated. Please contact administrator." });
 
         // Reset lockout
         user.AccessFailedCount = 0;
@@ -167,13 +172,10 @@ public class AuthController : ControllerBase
 
         var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
 
-        // 3. Admin / HOD / Principal bypass: Administrator accounts bypass 2FA / Email OTP completely
-        var isPrincipalOrAdmin = roles.Contains("Principal", StringComparer.OrdinalIgnoreCase) ||
-                                 roles.Contains("HOD", StringComparer.OrdinalIgnoreCase) ||
-                                 string.Equals(user.Email, _adminOptions.Email, StringComparison.OrdinalIgnoreCase);
-
-        // Non-admin roles (Teacher, Student) undergo Email OTP verification
-        if (!isPrincipalOrAdmin && _emailOtpOptions.Enabled && RoleRequiresEmailOtp(roles))
+        // 3. Email OTP for every role listed in EmailOtp:RequiredRoles (no hard-coded exemptions).
+        //    Add HOD to that setting once the HOD account has a real, reachable email address.
+        var requiresOtp = _emailOtpOptions.Enabled && RoleRequiresEmailOtp(roles);
+        if (requiresOtp)
         {
             var otpCode = _emailOtpService.GenerateOtpCode();
             var challenge = new LoginChallenge
@@ -204,82 +206,7 @@ public class AuthController : ControllerBase
         }
 
         // 4. Admin or roles without OTP requirement — issue tokens directly
-        await _auditLogService.LogAsync("Login", "User", user.Id.ToString(), null, new { bypassOtp = isPrincipalOrAdmin });
-        return Ok(await IssueTokensAsync(user, roles));
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    //  ADMIN DIRECT LOGIN (2FA / OTP BYPASS)
-    // ═══════════════════════════════════════════════════════════════════════
-
-    [HttpPost("admin-login")]
-    [AllowAnonymous]
-    [EnableRateLimiting("auth-limit")]
-    public async Task<IActionResult> AdminLogin([FromBody] LoginRequest request)
-    {
-        var rawIdentifier = (request.Email ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(rawIdentifier))
-            return Unauthorized(new { message = "Please enter your administrator email." });
-
-        var user = await _db.Users
-            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
-            .FirstOrDefaultAsync(u => u.Email.ToLower() == rawIdentifier.ToLower());
-
-        if (user == null || !user.IsActive || user.IsDeleted)
-            return Unauthorized(new { message = "Invalid administrator credentials." });
-
-        // Ensure user is an administrator (HOD or Principal role)
-        var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
-        if (!roles.Contains("Principal", StringComparer.OrdinalIgnoreCase) && !roles.Contains("HOD", StringComparer.OrdinalIgnoreCase))
-        {
-            return StatusCode(StatusCodes.Status403Forbidden,
-                new { message = "Direct bypass login is restricted to administrators (HOD)." });
-        }
-
-        // Lockout check
-        if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTime.UtcNow)
-        {
-            var remaining = (user.LockoutEnd.Value - DateTime.UtcNow).Minutes;
-            return StatusCode(StatusCodes.Status423Locked,
-                new { message = $"Account locked due to excessive failed attempts. Try again in {remaining + 1} minutes." });
-        }
-
-        // Password verification
-        var reqPass = request.Password ?? string.Empty;
-        bool passwordMatches = _passwordHasher.VerifyPassword(reqPass, user.PasswordHash);
-
-        if (!passwordMatches && !string.IsNullOrEmpty(user.DefaultPassword) && reqPass == user.DefaultPassword)
-        {
-            passwordMatches = true;
-            user.PasswordHash = _passwordHasher.HashPassword(reqPass);
-            await _db.SaveChangesAsync();
-        }
-
-        if (!passwordMatches)
-        {
-            user.AccessFailedCount++;
-            if (user.AccessFailedCount >= 5)
-            {
-                user.LockoutEnd = DateTime.UtcNow.AddMinutes(15);
-                await _db.SaveChangesAsync();
-                await _auditLogService.LogAsync("AccountLockout", "User", user.Id.ToString(), null,
-                    new { reason = "5 failed password attempts on admin direct login" });
-                return StatusCode(StatusCodes.Status423Locked,
-                    new { message = "Account locked for 15 minutes due to multiple failed login attempts." });
-            }
-            await _db.SaveChangesAsync();
-            return Unauthorized(new { message = "Invalid administrator credentials." });
-        }
-
-        // Reset lockout
-        user.AccessFailedCount = 0;
-        user.LockoutEnd = null;
-        await _db.SaveChangesAsync();
-
-        await _auditLogService.LogAsync("AdminDirectLogin", "User", user.Id.ToString(), null,
-            new { bypass2fa = true, ip = _currentUserService.IpAddress });
-
-        // Direct token issuance — zero 2FA / OTP step
+        await _auditLogService.LogAsync("Login", "User", user.Id.ToString(), null, new { emailOtp = false });
         return Ok(await IssueTokensAsync(user, roles));
     }
 
@@ -797,7 +724,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("refresh")]
     [AllowAnonymous]
-    [EnableRateLimiting("auth-limit")]
+    [EnableRateLimiting("refresh-limit")]
     public async Task<ActionResult<LoginResponse>> RefreshToken([FromBody] RefreshTokenRequest request)
     {
         var principal = _jwtService.GetPrincipalFromExpiredToken(request.AccessToken);
@@ -899,7 +826,7 @@ public class AuthController : ControllerBase
             return BadRequest(new { message = "Current password is incorrect." });
 
         user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
-        user.DefaultPassword = request.NewPassword;
+        user.DefaultPassword = null; // the user's own password is never kept in readable form
         user.MustChangePassword = false;
         user.LockoutEnd = null;
         user.AccessFailedCount = 0;
@@ -954,6 +881,7 @@ public class AuthController : ControllerBase
         if (user == null) return NotFound();
 
         user.MustChangePassword = false;
+        user.DefaultPassword = null; // now the user's real password: stop keeping it readable
 
         var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
         var newAccess = _jwtService.GenerateAccessToken(user, roles);
@@ -1028,7 +956,7 @@ public class AuthController : ControllerBase
 
         // NOTE: Password reset does NOT disable or bypass 2FA (per spec)
         user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
-        user.DefaultPassword = request.NewPassword;
+        user.DefaultPassword = null; // the user's own password is never kept in readable form
         user.MustChangePassword = false;
         user.PasswordResetToken = null;
         user.PasswordResetTokenExpires = null;
@@ -1142,7 +1070,14 @@ public class AuthController : ControllerBase
 
     private async Task RevokeAllTrustedDevicesAsync(Guid userId)
     {
-        await _db.TrustedDevices.Where(d => d.UserId == userId).ExecuteDeleteAsync();
+        if (_db.Database.IsRelational())
+        {
+            await _db.TrustedDevices.Where(d => d.UserId == userId).ExecuteDeleteAsync();
+            return;
+        }
+        // In-memory provider (tests) has no bulk delete
+        _db.TrustedDevices.RemoveRange(_db.TrustedDevices.Where(d => d.UserId == userId));
+        await _db.SaveChangesAsync();
     }
 
     private async Task<LoginChallenge?> ValidateChallengeAsync(string? challengeId, LoginChallengeType expectedType)

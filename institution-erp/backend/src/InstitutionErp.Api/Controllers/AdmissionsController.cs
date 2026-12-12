@@ -423,7 +423,7 @@ public class AdmissionsController : ControllerBase
                         }
                         enrolledRegNo = existingStudent.StudentRegistrationNumber;
 
-                        var newStudentPass = PasswordGenerator.Generate(14);
+                        var newStudentPass = PasswordGenerator.GenerateStudentPassword(admission.FirstName);
                         generatedPassword = newStudentPass;
 
                         if (existingStudent.User != null)
@@ -432,6 +432,7 @@ public class AdmissionsController : ControllerBase
                             existingStudent.User.IsDeleted = false;
                             existingStudent.User.MustChangePassword = true;
                             existingStudent.User.PasswordHash = _passwordHasher.HashPassword(newStudentPass);
+                            existingStudent.User.DefaultPassword = newStudentPass;
                             existingStudent.User.LockoutEnd = null;
                             existingStudent.User.AccessFailedCount = 0;
                             createdUserId = existingStudent.UserId;

@@ -260,21 +260,34 @@ builder.Services.AddCors(options =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter("auth-limit", opt =>
-    {
-        opt.PermitLimit = 15;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-        opt.QueueLimit = 2;
-    });
+    // Limits are counted per client IP, so one noisy client cannot lock everybody else out.
+    static string ClientKey(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    options.AddPolicy("auth-limit", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientKey(ctx), _ =>
+        new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 15,
+            Window = TimeSpan.FromMinutes(1),
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            QueueLimit = 2
+        }));
     // Separate stricter limit for 2FA endpoints
-    options.AddFixedWindowLimiter("totp-limit", opt =>
-    {
-        opt.PermitLimit = 10;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-        opt.QueueLimit = 1;
-    });
+    options.AddPolicy("totp-limit", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientKey(ctx), _ =>
+        new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            QueueLimit = 1
+        }));
+    // Token refresh happens silently for every open tab, so it gets its own, roomier budget.
+    options.AddPolicy("refresh-limit", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientKey(ctx), _ =>
+        new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
 });
 
 // 9. Controllers & RFC 7807 Validation Handling
@@ -382,10 +395,16 @@ using (var scope = app.Services.CreateScope())
 }
 
 // 12. Middleware Pipeline
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+// The API sits behind Vercel's rewrite and Render's load balancer, neither of which has a fixed IP,
+// so trust the last N hops (default 2) to recover the real client IP for per-IP rate limits and audit logs.
+var forwardedOptions = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
-});
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardLimit = builder.Configuration.GetValue<int?>("ForwardedHeaders:ForwardLimit") ?? 2
+};
+forwardedOptions.KnownNetworks.Clear();
+forwardedOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedOptions);
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 

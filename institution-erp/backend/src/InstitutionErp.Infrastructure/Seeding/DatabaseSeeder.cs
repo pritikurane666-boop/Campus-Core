@@ -28,6 +28,25 @@ public class DatabaseSeeder
         _logger = logger;
     }
 
+    /// <summary>
+    /// Older builds copied every changed password into users.default_password in readable form.
+    /// Only a temporary password the HOD issued (MustChangePassword = true) may stay there;
+    /// anything else is the user's own password and is wiped. Safe to run on every start.
+    /// </summary>
+    public async Task<int> ClearSelfChosenPasswordsAsync()
+    {
+        var users = await _db.Users
+            .IgnoreQueryFilters()
+            .Where(u => !u.MustChangePassword && u.DefaultPassword != null)
+            .ToListAsync();
+        if (users.Count == 0) return 0;
+
+        foreach (var u in users) u.DefaultPassword = null;
+        await _db.SaveChangesAsync();
+        _logger.LogWarning("Removed readable passwords stored for {Count} user(s).", users.Count);
+        return users.Count;
+    }
+
     public async Task SeedAsync()
     {
         // 0. Ensure existing "Principal" role is renamed to "HOD" to preserve user role bindings
@@ -42,6 +61,8 @@ public class DatabaseSeeder
                 await _db.SaveChangesAsync();
             }
         }
+
+        await ClearSelfChosenPasswordsAsync();
 
         if (_db.Database.IsRelational())
         {

@@ -1158,6 +1158,7 @@ public class FeesController : ControllerBase
     }
 
     [HttpPost("online/create-order")]
+    [Authorize(Roles = "HOD,Student")]
     public async Task<IActionResult> CreateOnlineOrder([FromBody] decimal amount)
     {
         var (orderId, orderAmount, currency) = await _paymentGateway.CreateOrderAsync(amount, "receipt_online");

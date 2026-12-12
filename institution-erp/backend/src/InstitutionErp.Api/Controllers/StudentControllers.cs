@@ -132,20 +132,10 @@ public class StudentsController : ControllerBase
                 GuardianName = s.GuardianName,
                 GuardianPhone = s.GuardianPhone,
                 GuardianEmail = s.GuardianEmail,
-                GeneratedPassword = isAdmin ? s.User.DefaultPassword : null
+                GeneratedPassword = isAdmin && s.User.MustChangePassword ? s.User.DefaultPassword : null
             })
             .ToListAsync();
 
-        if (isAdmin)
-        {
-            foreach (var st in students)
-            {
-                if (string.IsNullOrWhiteSpace(st.GeneratedPassword))
-                {
-                    st.GeneratedPassword = PasswordGenerator.GenerateStudentPassword(st.FirstName);
-                }
-            }
-        }
 
         return Ok(PagedResult<StudentDto>.Create(students, total, page, pageSize));
     }
@@ -266,11 +256,8 @@ public class StudentsController : ControllerBase
             GuardianName = s.GuardianName,
             GuardianPhone = s.GuardianPhone,
             GuardianEmail = s.GuardianEmail,
-            GeneratedPassword = isAdmin
-                ? (!string.IsNullOrWhiteSpace(s.User.DefaultPassword)
-                    ? s.User.DefaultPassword
-                    : PasswordGenerator.GenerateStudentPassword(s.User.FirstName))
-                : null
+            // Only the temporary password the HOD issued, and only until the student replaces it
+            GeneratedPassword = isAdmin && s.User.MustChangePassword ? s.User.DefaultPassword : null
         });
     }
 

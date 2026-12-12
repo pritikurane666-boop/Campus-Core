@@ -63,7 +63,7 @@ public class TeachersController : ControllerBase
                 Specialization = t.Specialization,
                 JoiningDate = t.JoiningDate,
                 Status = t.Status,
-                GeneratedPassword = isAdmin ? t.User.DefaultPassword : null,
+                GeneratedPassword = isAdmin && t.User.MustChangePassword ? t.User.DefaultPassword : null,
                 Allocations = t.Allocations.Select(a => new TeacherAllocationDto
                 {
                     Id = a.Id,
@@ -78,16 +78,6 @@ public class TeachersController : ControllerBase
             })
             .ToListAsync();
 
-        if (isAdmin)
-        {
-            foreach (var t in teachers)
-            {
-                if (string.IsNullOrWhiteSpace(t.GeneratedPassword))
-                {
-                    t.GeneratedPassword = PasswordGenerator.GenerateTeacherPassword(t.FirstName);
-                }
-            }
-        }
 
         return Ok(teachers);
     }
@@ -119,11 +109,8 @@ public class TeachersController : ControllerBase
             Specialization = t.Specialization,
             JoiningDate = t.JoiningDate,
             Status = t.Status,
-            GeneratedPassword = isAdmin
-                ? (!string.IsNullOrWhiteSpace(t.User.DefaultPassword)
-                    ? t.User.DefaultPassword
-                    : PasswordGenerator.GenerateTeacherPassword(t.User.FirstName))
-                : null,
+            // Only the temporary password the HOD issued, and only until the teacher replaces it
+            GeneratedPassword = isAdmin && t.User.MustChangePassword ? t.User.DefaultPassword : null,
             Allocations = t.Allocations.Select(a => new TeacherAllocationDto
             {
                 Id = a.Id,
@@ -881,6 +868,7 @@ public class TeacherAttendanceController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = "HOD")]
     public async Task<ActionResult<List<TeacherAttendanceDto>>> GetAttendance([FromQuery] DateTime? date)
     {
         var targetDate = DateTime.SpecifyKind((date ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
