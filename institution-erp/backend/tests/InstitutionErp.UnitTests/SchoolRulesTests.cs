@@ -360,4 +360,23 @@ public class SchoolRulesTests
 
         result.Result.Should().BeOfType<NotFoundObjectResult>();
     }
+
+    [Fact]
+    public async Task PendingDues_CountOnlyActiveStudents_AndAreZeroWhenNothingIsOwed()
+    {
+        var c = NewCampus();
+        var controller = FeesController(c.Db);
+
+        var empty = (FeeCollectionSummaryDto)((OkObjectResult)(await controller.GetCollectionSummary()).Result!).Value!;
+        AddStudent(c.Db, c.ClassA, "1");
+        var gone = AddStudent(c.Db, c.ClassA, "2");
+        await PlansController(c.Db).Create(Plan(c, c.ClassA.Id, (c.Tuition, 1000)));
+        gone.Status = StudentStatus.Inactive;
+        await c.Db.SaveChangesAsync();
+
+        var summary = (FeeCollectionSummaryDto)((OkObjectResult)(await controller.GetCollectionSummary()).Result!).Value!;
+
+        empty.TotalPendingDues.Should().Be(0, "no invented students x 1500");
+        summary.TotalPendingDues.Should().Be(1000, "the student who left is not counted");
+    }
 }

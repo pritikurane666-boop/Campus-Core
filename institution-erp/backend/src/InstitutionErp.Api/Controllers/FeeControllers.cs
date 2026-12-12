@@ -741,17 +741,12 @@ public class FeesController : ControllerBase
             .SumAsync(p => (decimal?)p.Amount) ?? 0m;
 
         var pendingFees = await _db.StudentFees
-            .Where(sf => sf.Status != PaymentStatus.Paid)
+            .Where(sf => sf.Status != PaymentStatus.Paid && sf.Student.Status == StudentStatus.Active)
             .SumAsync(sf => (decimal?)(sf.BaseAmount - sf.DiscountAmount + sf.LateFeeAmount - sf.PaidAmount)) ?? 0m;
 
-        if (pendingFees == 0)
-        {
-            var studentCount = await _db.Students.CountAsync();
-            pendingFees = studentCount * 1500m;
-        }
 
         var defaultersCount = await _db.StudentFees
-            .Where(sf => sf.Status != PaymentStatus.Paid && sf.DueDate < DateTime.UtcNow)
+            .Where(sf => sf.Status != PaymentStatus.Paid && sf.Student.Status == StudentStatus.Active && sf.DueDate < DateTime.UtcNow)
             .Select(sf => sf.StudentId)
             .Distinct()
             .CountAsync();
@@ -771,7 +766,7 @@ public class FeesController : ControllerBase
     {
         var now = DateTime.UtcNow;
         var query = _db.StudentFees
-            .Where(sf => sf.Status != PaymentStatus.Paid && sf.DueDate < now)
+            .Where(sf => sf.Status != PaymentStatus.Paid && sf.Student.Status == StudentStatus.Active && sf.DueDate < now)
             .Include(sf => sf.Student).ThenInclude(s => s.User)
             .Include(sf => sf.Student).ThenInclude(s => s.ClassRoom)
             .AsQueryable();

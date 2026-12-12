@@ -313,11 +313,7 @@ public class DashboardController : ControllerBase
             .ToListAsync();
 
         var monthCollected = feePayments.Where(p => p.PaymentDate >= startOfMonth).Sum(p => (decimal?)p.Amount) ?? 0m;
-        var pendingFees = await _db.StudentFees.Where(sf => sf.Status != PaymentStatus.Paid).SumAsync(sf => (decimal?)(sf.BaseAmount - sf.DiscountAmount + sf.LateFeeAmount - sf.PaidAmount)) ?? 0m;
-        if (pendingFees == 0 && totalStudents > 0)
-        {
-            pendingFees = totalStudents * 1500m;
-        }
+        var pendingFees = await _db.StudentFees.Where(sf => sf.Status != PaymentStatus.Paid && sf.Student.Status == StudentStatus.Active).SumAsync(sf => (decimal?)(sf.BaseAmount - sf.DiscountAmount + sf.LateFeeAmount - sf.PaidAmount)) ?? 0m;
 
         // Attendance trend last 30 days
         var attendanceTrend = new List<ChartDataPoint>();
@@ -454,22 +450,17 @@ public class DashboardController : ControllerBase
 
         var todaySum = feePayments.Where(p => p.PaymentDate >= todayStart && p.PaymentDate < todayEnd).Sum(p => (decimal?)p.Amount) ?? 0m;
         var monthSum = feePayments.Where(p => p.PaymentDate >= startOfMonth).Sum(p => (decimal?)p.Amount) ?? 0m;
-        var pendingSum = await _db.StudentFees.Where(sf => sf.Status != PaymentStatus.Paid).SumAsync(sf => (decimal?)(sf.BaseAmount - sf.DiscountAmount + sf.LateFeeAmount - sf.PaidAmount)) ?? 0m;
-        var totalStudentsCount = await _db.Students.CountAsync();
-        if (pendingSum == 0 && totalStudentsCount > 0)
-        {
-            pendingSum = totalStudentsCount * 1500m;
-        }
+        var pendingSum = await _db.StudentFees.Where(sf => sf.Status != PaymentStatus.Paid && sf.Student.Status == StudentStatus.Active).SumAsync(sf => (decimal?)(sf.BaseAmount - sf.DiscountAmount + sf.LateFeeAmount - sf.PaidAmount)) ?? 0m;
 
-        var defaultersCount = await _db.StudentFees.Where(sf => sf.Status != PaymentStatus.Paid && sf.DueDate < DateTime.UtcNow).Select(sf => sf.StudentId).Distinct().CountAsync();
+        var defaultersCount = await _db.StudentFees.Where(sf => sf.Status != PaymentStatus.Paid && sf.Student.Status == StudentStatus.Active && sf.DueDate < DateTime.UtcNow).Select(sf => sf.StudentId).Distinct().CountAsync();
 
         // Dues by class
         var duesByClass = await _db.Classes
             .Select(c => new ClassDuesDataPoint(
                 c.FullName,
-                c.Students.SelectMany(s => s.StudentFees.Where(sf => sf.Status != PaymentStatus.Paid)).Sum(sf => (decimal?)(sf.BaseAmount - sf.DiscountAmount + sf.LateFeeAmount - sf.PaidAmount)) > 0
-                    ? c.Students.SelectMany(s => s.StudentFees.Where(sf => sf.Status != PaymentStatus.Paid)).Sum(sf => (decimal?)(sf.BaseAmount - sf.DiscountAmount + sf.LateFeeAmount - sf.PaidAmount))!.Value
-                    : c.Students.Count * 1500m
+                c.Students.Where(s => s.Status == StudentStatus.Active)
+                    .SelectMany(s => s.StudentFees.Where(sf => sf.Status != PaymentStatus.Paid))
+                    .Sum(sf => (decimal?)(sf.BaseAmount - sf.DiscountAmount + sf.LateFeeAmount - sf.PaidAmount)) ?? 0m
             ))
             .AsNoTracking()
             .ToListAsync();
