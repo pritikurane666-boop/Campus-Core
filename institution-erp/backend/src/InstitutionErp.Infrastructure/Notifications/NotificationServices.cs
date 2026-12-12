@@ -455,6 +455,12 @@ public class NotificationSender : INotificationSender
         using var scope = _serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
+        if (channel == NotificationChannelType.Email)
+        {
+            var baseUrl = scope.ServiceProvider.GetService<IOptions<AppOptions>>()?.Value.FrontendBaseUrl;
+            body = AbsolutizeLinks(body, baseUrl);
+        }
+
         var outbox = new NotificationOutbox
         {
             Channel = channel,
@@ -468,6 +474,17 @@ public class NotificationSender : INotificationSender
 
         db.NotificationOutboxes.Add(outbox);
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Links in emails must be full addresses: href="/login" does nothing in an inbox.
+    /// Turns site-relative links into links on the live site (App:FrontendBaseUrl).
+    /// </summary>
+    public static string AbsolutizeLinks(string html, string? baseUrl)
+    {
+        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrEmpty(html)) return html;
+        var root = baseUrl.TrimEnd('/');
+        return System.Text.RegularExpressions.Regex.Replace(html, "href=(\"|')/(?!/)", m => $"href={m.Groups[1].Value}{root}/");
     }
 }
 

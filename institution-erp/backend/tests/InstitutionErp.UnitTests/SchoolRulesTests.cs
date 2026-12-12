@@ -379,4 +379,16 @@ public class SchoolRulesTests
         empty.TotalPendingDues.Should().Be(0, "no invented students x 1500");
         summary.TotalPendingDues.Should().Be(1000, "the student who left is not counted");
     }
+
+    [Fact]
+    public void EmailLinks_PointToTheLiveSite_NotABarePath()
+    {
+        var html = "<a href=\"/login\">Sign in</a> <a href='/reset-password?t=1'>Reset</a> <a href=\"https://x.com/a\">x</a> <a href=\"//cdn/x\">c</a>";
+
+        var result = InstitutionErp.Infrastructure.Notifications.NotificationSender.AbsolutizeLinks(html, "https://campuscore-one.vercel.app/");
+
+        result.Should().Contain("href=\"https://campuscore-one.vercel.app/login\"");
+        result.Should().Contain("href='https://campuscore-one.vercel.app/reset-password?t=1'");
+        result.Should().Contain("href=\"https://x.com/a\"").And.Contain("href=\"//cdn/x\"");
+    }
 }
