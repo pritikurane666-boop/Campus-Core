@@ -32,7 +32,6 @@ public class NoticesController : ControllerBase
     public async Task<ActionResult<List<NoticeDto>>> GetNotices()
     {
         var query = _db.Notices
-            .Include(n => n.TargetClassRoom)
             .Where(n => n.ExpiryDate == null || n.ExpiryDate >= DateTime.UtcNow)
             .AsNoTracking();
 
@@ -69,24 +68,44 @@ public class NoticesController : ControllerBase
                                      (isStudent && (n.Audience == NoticeAudience.Student || (studentClassId.HasValue && n.TargetClassRoomId.HasValue && n.TargetClassRoomId.Value == studentClassId.Value))));
         }
 
-        var notices = await query
+        // ClassRoom.FullName is a C# property, not a column: project the mapped Name/Section and build the
+        // label in memory. (Projecting n.TargetClassRoom.FullName threw a NullReferenceException for notices
+        // without a target class, so GET /notices returned 500.)
+        var rows = await query
             .OrderByDescending(n => n.IsPinned)
             .ThenByDescending(n => n.CreatedAt)
-            .Select(n => new NoticeDto
+            .Select(n => new
             {
-                Id = n.Id,
-                Title = n.Title,
-                Content = n.Content,
-                Audience = n.Audience,
-                TargetClassRoomId = n.TargetClassRoomId,
-                TargetClassName = n.TargetClassRoom != null ? n.TargetClassRoom.FullName : null,
-                ExpiryDate = n.ExpiryDate,
-                AttachmentUrl = n.AttachmentUrl,
-                IsPinned = n.IsPinned,
-                PostedBy = n.PostedBy,
-                CreatedAt = n.CreatedAt
+                n.Id,
+                n.Title,
+                n.Content,
+                n.Audience,
+                n.TargetClassRoomId,
+                ClassName = n.TargetClassRoom != null ? n.TargetClassRoom.Name : null,
+                ClassSection = n.TargetClassRoom != null ? n.TargetClassRoom.Section : null,
+                n.ExpiryDate,
+                n.AttachmentUrl,
+                n.IsPinned,
+                n.PostedBy,
+                n.CreatedAt
             })
             .ToListAsync();
+
+        var notices = rows.Select(n => new NoticeDto
+        {
+            Id = n.Id,
+            Title = n.Title,
+            Content = n.Content,
+            Audience = n.Audience,
+            TargetClassRoomId = n.TargetClassRoomId,
+            TargetClassName = n.ClassName == null ? null
+                : string.IsNullOrWhiteSpace(n.ClassSection) ? n.ClassName : $"{n.ClassName} - {n.ClassSection}",
+            ExpiryDate = n.ExpiryDate,
+            AttachmentUrl = n.AttachmentUrl,
+            IsPinned = n.IsPinned,
+            PostedBy = n.PostedBy,
+            CreatedAt = n.CreatedAt
+        }).ToList();
 
         return Ok(notices);
     }
@@ -282,7 +301,7 @@ public class DashboardController : ControllerBase
             return Ok(cached);
         }
 
-        // Same rules as the Students / Teachers lists: active profile, login account not deleted and active.
+        // Same rows as the default Students / Teachers lists: profile and login account not deleted, any status.
         var totalStudents = await _db.Students.CountAsync(Headcount.IsCountedStudent);
         var totalTeachers = await _db.Teachers.CountAsync(Headcount.IsCountedTeacher);
         var totalClasses = await _db.Classes.CountAsync();
@@ -291,15 +310,23 @@ public class DashboardController : ControllerBase
         var tomorrow = today.AddDays(1);
         var thirtyDaysAgo = today.AddDays(-29);
 
+        // Attendance figures only count students who are still enrolled: active profile, login not deleted and active.
+        var attendingStudentIds = (await _db.Students.AsNoTracking()
+            .Where(Headcount.IsAttendingStudent)
+            .Select(s => s.Id)
+            .ToListAsync()).ToHashSet();
+
         // Fetch last 30 days attendance in ONE lightweight projection
-        var last30DaysAttendances = await _db.Attendances
+        var last30DaysAttendances = (await _db.Attendances
             .Where(a => a.Date >= thirtyDaysAgo && a.Date < tomorrow)
             .Select(a => new { a.Date, a.Status, a.StudentId })
             .AsNoTracking()
-            .ToListAsync();
+            .ToListAsync())
+            .Where(a => attendingStudentIds.Contains(a.StudentId))
+            .ToList();
 
         var todayAttendances = last30DaysAttendances.Where(a => a.Date >= today && a.Date < tomorrow).ToList();
-        var todayPct = (totalStudents > 0 && todayAttendances.Count > 0)
+        var todayPct = todayAttendances.Count > 0
             ? Math.Round((decimal)todayAttendances.Count(a => a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late) / todayAttendances.Count * 100, 1)
             : 0m;
 

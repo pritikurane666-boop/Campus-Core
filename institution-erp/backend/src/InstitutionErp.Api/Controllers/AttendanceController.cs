@@ -7,6 +7,7 @@ using InstitutionErp.Application.DTOs;
 using InstitutionErp.Domain.Entities;
 using InstitutionErp.Domain.Enums;
 using InstitutionErp.Infrastructure.Persistence;
+using InstitutionErp.Api.Services;
 
 namespace InstitutionErp.Api.Controllers;
 
@@ -119,6 +120,7 @@ public class AttendanceController : ControllerBase
         }
 
         await _db.SaveChangesAsync();
+        DashboardCache.Invalidate(HttpContext); // today's attendance % on the HOD dashboard
 
         // Automated notification to absent students
         foreach (var student in absentStudentsToNotify)
@@ -206,9 +208,11 @@ public class AttendanceController : ControllerBase
         }).ToList();
 
         // Count only what was actually recorded, so an unmarked day shows zeros instead of "everyone present".
+        // Same meaning as the HOD overview: PresentCount is Present only, Late is counted separately, and the
+        // percentage is (Present + Late) out of the students actually marked.
         var activeIds = students.Select(s => s.Id).ToHashSet();
         var recorded = attendances.Where(a => activeIds.Contains(a.StudentId)).ToList();
-        var presentCount = recorded.Count(r => r.Status == AttendanceStatus.Present || r.Status == AttendanceStatus.Late);
+        var presentCount = recorded.Count(r => r.Status == AttendanceStatus.Present);
         var absentCount = recorded.Count(r => r.Status == AttendanceStatus.Absent);
         var lateCount = recorded.Count(r => r.Status == AttendanceStatus.Late);
         var leaveCount = recorded.Count(r => r.Status == AttendanceStatus.Leave);
@@ -225,7 +229,7 @@ public class AttendanceController : ControllerBase
             AbsentCount = absentCount,
             LateCount = lateCount,
             LeaveCount = leaveCount,
-            PresentPercentage = students.Count > 0 ? Math.Round((decimal)presentCount / students.Count * 100, 1) : 0,
+            PresentPercentage = recorded.Count > 0 ? Math.Round((decimal)(presentCount + lateCount) / recorded.Count * 100, 1) : 0,
             IsMarked = isMarked,
             Records = records
         });
