@@ -4,38 +4,106 @@ import { adminApi } from '../../api/endpoints';
 import { AuditLog } from '../../types';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
-import { Eye, Search, Filter, RefreshCw, CheckCircle } from 'lucide-react';
+import { Eye, Search, Filter, RefreshCw } from 'lucide-react';
 
-const COMMON_ACTIONS = [
-  'Login',
-  'CreateUser',
-  'UpdateUserStatus',
-  'UpdateUserRoles',
-  'ResetUserPassword',
-  'CreateStudent',
-  'UpdateStudent',
-  'MarkStudentAttendance',
-  'MarkTeacherAttendance',
-  'RecordFeePayment',
-  'CreateFeeStructure',
-  'CreateExam',
-  'PublishExam',
-  'CreateNotice',
-  'DeleteNotice',
+// Every action the API records (see LogAsync calls in the backend), so each one can be filtered.
+const AUDIT_ACTIONS = [
+  'Login', 'Logout', 'AccountLockout', 'ChangePassword', 'KeepPassword', 'ResetPassword',
+  'EmailOtpChallengeCreated', 'EmailOtpResent', 'EmailOtpVerified',
+  'TotpEnrolled', 'TotpVerified', 'TotpVerifyFailed', 'TotpConfirmFailed', 'TotpAdminReset',
+  'TotpRecoveryCodeUsed', 'TotpRecoveryCodesRegenerated',
+  'TrustedDeviceCreated', 'TrustedDeviceUsed', 'TrustedDevicesRevoked', 'SecurityBreach',
+  'CreateUser', 'UpdateUserStatus', 'UpdateUserRoles', 'ResetUserPassword', 'DeleteUser',
+  'UpdateAdmissionStatus', 'DeleteAdmission',
+  'CreateStudent', 'UpdateStudent', 'ResetStudentPassword', 'DeleteStudent',
+  'CreateTeacher', 'UpdateTeacher', 'ResetTeacherPassword', 'DeleteTeacher',
+  'AllocateTeacher', 'DeallocateTeacher', 'AssignSubjectTeacher', 'RemoveSubjectTeacher', 'AssociateTeacherToSubject',
+  'CreateDepartment', 'UpdateDepartment', 'DeleteDepartment',
+  'CreateClass', 'UpdateClass', 'DeleteClass', 'AssignClassTeacher', 'RemoveClassTeacher',
+  'AssignClassSubject', 'RemoveClassSubject',
+  'CreateSubject', 'UpdateSubject', 'DeleteSubject',
+  'CreateAcademicYear', 'UpdateAcademicYear', 'DeleteAcademicYear',
+  'CreateTimetableEntry', 'DeleteTimetableEntry', 'FixTimetable', 'UnfixTimetable',
+  'MarkAttendance', 'MarkTeacherAttendance',
+  'CreateExam', 'UpdateExam', 'DeleteExam', 'SaveMarks', 'PublishExam',
+  'CreateFeeHead', 'UpdateFeeHead', 'DeleteFeeHead',
+  'CreateFeeStructure', 'CreateFeeStructureForAllClasses', 'UpdateFeeStructure', 'DeleteFeeStructure',
+  'RecordFeePayment', 'RecordBulkFeePayment',
+  'CreateNotice', 'DeleteNotice',
 ];
 
-const COMMON_ENTITIES = [
-  'User',
-  'Student',
-  'StudentAttendance',
-  'TeacherAttendance',
-  'FeePayment',
-  'FeeStructure',
-  'Exam',
-  'Notice',
-  'AdmissionApplication',
-  'TimetableEntry',
+const AUDIT_ENTITIES = [
+  'User', 'LoginChallenge', 'TrustedDevice', 'Admission', 'Student', 'Teacher', 'TeacherAllocation',
+  'Department', 'ClassRoom', 'ClassSubject', 'Subject', 'AcademicYear', 'TimetableEntry',
+  'Attendance', 'TeacherAttendance', 'Exam', 'ExamMark', 'FeeHead', 'FeeStructure', 'FeePayment', 'Notice',
 ];
+
+const WORDS: Record<string, string> = {
+  Totp: 'authenticator',
+  Otp: 'code',
+  ClassRoom: 'class',
+  FeeStructure: 'fee plan',
+  FeeStructureForAllClasses: 'fee plan for all classes',
+  TimetableEntry: 'timetable period',
+  TeacherAllocation: 'teacher assignment',
+  ClassSubject: 'class subject',
+  LoginChallenge: 'sign-in code',
+  ExamMark: 'exam marks',
+  Unfix: 'unpublish',
+  Fix: 'publish',
+};
+
+const ACTION_OVERRIDES: Record<string, string> = {
+  Login: 'Signed in',
+  Logout: 'Signed out',
+  AccountLockout: 'Account locked after failed sign-ins',
+  KeepPassword: 'Kept password after first sign-in',
+  EmailOtpChallengeCreated: 'Sign-in code emailed',
+  EmailOtpResent: 'Sign-in code re-sent',
+  EmailOtpVerified: 'Sign-in code accepted',
+  UpdateUserStatus: 'Activate / deactivate user',
+  UpdateAdmissionStatus: 'Change admission status',
+  AllocateTeacher: 'Assign teacher to class',
+  DeallocateTeacher: 'Remove teacher from class',
+  AssociateTeacherToSubject: 'Link teacher to subject',
+  FixTimetable: 'Publish timetable',
+  UnfixTimetable: 'Unlock timetable',
+  SaveMarks: 'Save marks',
+  PublishExam: 'Publish results',
+  SecurityBreach: 'Security alert',
+};
+
+/** "DeleteUser" -> "Delete user", "CreateFeeStructure" -> "Create fee plan". */
+const humanize = (code: string, overrides: Record<string, string> = {}) => {
+  if (!code) return '';
+  if (overrides[code]) return overrides[code];
+  let rest = code;
+  const parts: string[] = [];
+  while (rest) {
+    const key = Object.keys(WORDS)
+      .sort((a, b) => b.length - a.length)
+      .find((k) => rest.startsWith(k));
+    if (key) {
+      parts.push(WORDS[key]);
+      rest = rest.slice(key.length);
+      continue;
+    }
+    const m = rest.match(/^[A-Z][a-z0-9]*|^[a-z0-9]+|^./);
+    parts.push(m![0].toLowerCase());
+    rest = rest.slice(m![0].length);
+  }
+  const text = parts.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+const actionLabel = (code: string) => humanize(code, ACTION_OVERRIDES);
+const entityLabel = (code: string) => humanize(code);
+
+/** Localhost addresses mean the request came from the server's own machine. */
+const ipLabel = (ip?: string | null) => {
+  if (!ip) return '';
+  return ['::1', '127.0.0.1', '::ffff:127.0.0.1'].includes(ip) ? 'This computer' : ip;
+};
 
 export const AuditLogsPage: React.FC = () => {
   const [page, setPage] = useState(1);
@@ -58,7 +126,7 @@ export const AuditLogsPage: React.FC = () => {
 
   const columns = [
     {
-      header: 'Timestamp',
+      header: 'When',
       accessor: (row: AuditLog) => (
         <div>
           <span className="text-xs font-mono font-medium text-slate-700">
@@ -71,11 +139,11 @@ export const AuditLogsPage: React.FC = () => {
       ),
     },
     {
-      header: 'Initiator User',
+      header: 'Who',
       accessor: (row: AuditLog) => (
         <div>
-          <p className="font-semibold text-slate-900">{row.userEmail || 'System Process'}</p>
-          <p className="text-[10px] text-slate-400 font-mono">{row.ipAddress || '127.0.0.1'}</p>
+          <p className="font-semibold text-slate-900 break-all">{row.userEmail || 'System'}</p>
+          {ipLabel(row.ipAddress) && <p className="text-[11px] text-slate-400">{ipLabel(row.ipAddress)}</p>}
         </div>
       ),
     },
@@ -83,7 +151,8 @@ export const AuditLogsPage: React.FC = () => {
       header: 'Action',
       accessor: (row: AuditLog) => (
         <span
-          className={`rounded px-2 py-0.5 font-mono text-xs font-bold ${
+          title={row.action}
+          className={`rounded px-2 py-0.5 text-xs font-semibold ${
             row.action.toLowerCase().includes('delete') || row.action.toLowerCase().includes('reject')
               ? 'bg-rose-50 text-rose-700 border border-rose-200'
               : row.action.toLowerCase().includes('create') || row.action.toLowerCase().includes('approve')
@@ -91,30 +160,31 @@ export const AuditLogsPage: React.FC = () => {
               : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
           }`}
         >
-          {row.action}
+          {actionLabel(row.action)}
         </span>
       ),
     },
     {
-      header: 'Target Entity',
+      header: 'Record',
       accessor: (row: AuditLog) => (
         <span className="text-xs font-medium text-slate-700">
           <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-800">
-            {row.entityName}
+            {entityLabel(row.entityName)}
           </span>{' '}
           {row.entityId && <span className="text-[11px] text-slate-400 font-mono">({row.entityId.slice(0, 8)}...)</span>}
         </span>
       ),
     },
     {
-      header: 'Audit Payload',
+      header: 'Details',
       accessor: (row: AuditLog) => (
         <button
+          type="button"
           onClick={() => setSelectedLog(row)}
           className="inline-flex items-center gap-1 rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition-colors"
         >
           <Eye className="h-3 w-3" />
-          Inspect Diff
+          View
         </button>
       ),
       className: 'text-right',
@@ -126,16 +196,12 @@ export const AuditLogsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Immutable Audit Trail</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Activity log</h1>
           <p className="text-sm text-slate-500">
-            Cryptographically tracked transactional logs, authentication changes, role adjustments & data mutations
+            Who signed in and what was added, changed or deleted, newest first
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 border border-emerald-200">
-            <CheckCircle className="h-4 w-4 text-emerald-600" />
-            Tamper-Evident Ledger Active
-          </div>
           <button
             onClick={() => refetch()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -148,11 +214,11 @@ export const AuditLogsPage: React.FC = () => {
 
       {/* Filter and Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="relative w-full max-w-sm">
+        <div className="relative w-full md:max-w-sm">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search by user email, action, entity..."
+            placeholder="Search by email or action"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -165,8 +231,9 @@ export const AuditLogsPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5">
             <Filter className="h-3.5 w-3.5 text-slate-400" />
-            <span className="text-xs font-semibold text-slate-600">Action:</span>
+            <label htmlFor="audit-action" className="text-xs font-semibold text-slate-600">Action:</label>
             <select
+              id="audit-action"
               value={actionFilter}
               onChange={(e) => {
                 setActionFilter(e.target.value);
@@ -174,18 +241,21 @@ export const AuditLogsPage: React.FC = () => {
               }}
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:outline-none"
             >
-              <option value="">All Actions</option>
-              {COMMON_ACTIONS.map((act) => (
-                <option key={act} value={act}>
-                  {act}
-                </option>
-              ))}
+              <option value="">All actions</option>
+              {[...AUDIT_ACTIONS]
+                .sort((x, y) => actionLabel(x).localeCompare(actionLabel(y)))
+                .map((act) => (
+                  <option key={act} value={act}>
+                    {actionLabel(act)}
+                  </option>
+                ))}
             </select>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="text-xs font-semibold text-slate-600">Entity:</span>
+            <label htmlFor="audit-entity" className="text-xs font-semibold text-slate-600">Record:</label>
             <select
+              id="audit-entity"
               value={entityFilter}
               onChange={(e) => {
                 setEntityFilter(e.target.value);
@@ -193,12 +263,14 @@ export const AuditLogsPage: React.FC = () => {
               }}
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:outline-none"
             >
-              <option value="">All Entities</option>
-              {COMMON_ENTITIES.map((ent) => (
-                <option key={ent} value={ent}>
-                  {ent}
-                </option>
-              ))}
+              <option value="">All records</option>
+              {[...AUDIT_ENTITIES]
+                .sort((x, y) => entityLabel(x).localeCompare(entityLabel(y)))
+                .map((ent) => (
+                  <option key={ent} value={ent}>
+                    {entityLabel(ent)}
+                  </option>
+                ))}
             </select>
           </div>
         </div>
@@ -212,6 +284,15 @@ export const AuditLogsPage: React.FC = () => {
         page={page}
         totalPages={data?.totalPages || 1}
         onPageChange={setPage}
+        mobileCard={(row: AuditLog) => (
+          <button type="button" onClick={() => setSelectedLog(row)} className="w-full text-left">
+            <p className="text-sm font-semibold text-slate-900">{actionLabel(row.action)}</p>
+            <p className="text-xs text-slate-600 break-all">
+              {row.userEmail || 'System'} · {entityLabel(row.entityName)}
+            </p>
+            <p className="text-[11px] text-slate-400">{new Date(row.createdAt).toLocaleString()}</p>
+          </button>
+        )}
       />
 
       {/* Audit Log Detail Modal */}
@@ -219,34 +300,34 @@ export const AuditLogsPage: React.FC = () => {
         <Modal
           isOpen={!!selectedLog}
           onClose={() => setSelectedLog(null)}
-          title={`Audit Event: ${selectedLog.action}`}
+          title={actionLabel(selectedLog.action)}
           size="lg"
         >
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-xs">
               <div>
-                <span className="text-slate-400">Initiator:</span>
+                <span className="text-slate-400">Who:</span>
                 <p className="font-semibold text-slate-800">{selectedLog.userEmail || 'System'}</p>
               </div>
               <div>
-                <span className="text-slate-400">Entity:</span>
-                <p className="font-semibold text-slate-800">
-                  {selectedLog.entityName} {selectedLog.entityId && `(${selectedLog.entityId})`}
+                <span className="text-slate-400">Record:</span>
+                <p className="font-semibold text-slate-800 break-all">
+                  {entityLabel(selectedLog.entityName)} {selectedLog.entityId && `(${selectedLog.entityId})`}
                 </p>
               </div>
               <div>
-                <span className="text-slate-400">Recorded At:</span>
-                <p className="font-semibold text-slate-800">{new Date(selectedLog.createdAt).toISOString()}</p>
+                <span className="text-slate-400">When:</span>
+                <p className="font-semibold text-slate-800">{new Date(selectedLog.createdAt).toLocaleString()}</p>
               </div>
               <div>
-                <span className="text-slate-400">Client IP:</span>
-                <p className="font-semibold text-slate-800">{selectedLog.ipAddress || '127.0.0.1'}</p>
+                <span className="text-slate-400">From:</span>
+                <p className="font-semibold text-slate-800">{ipLabel(selectedLog.ipAddress) || 'Not recorded'}</p>
               </div>
             </div>
 
             {selectedLog.oldValuesJson && (
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-rose-600">Prior State Snapshot</h4>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-rose-600">Before</h4>
                 <pre className="mt-1 max-h-48 overflow-y-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] text-rose-300">
                   {(() => {
                     try {
@@ -261,7 +342,7 @@ export const AuditLogsPage: React.FC = () => {
 
             {selectedLog.newValuesJson ? (
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-600">Committed Changes</h4>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-600">After</h4>
                 <pre className="mt-1 max-h-48 overflow-y-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] text-emerald-300">
                   {(() => {
                     try {
@@ -273,7 +354,7 @@ export const AuditLogsPage: React.FC = () => {
                 </pre>
               </div>
             ) : (
-              <p className="text-xs italic text-slate-400">No delta payload recorded for this event.</p>
+              <p className="text-xs italic text-slate-400">No details recorded for this event.</p>
             )}
 
             <div className="flex justify-end pt-2">
@@ -281,7 +362,7 @@ export const AuditLogsPage: React.FC = () => {
                 onClick={() => setSelectedLog(null)}
                 className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
               >
-                Close Inspector
+                Close
               </button>
             </div>
           </div>
