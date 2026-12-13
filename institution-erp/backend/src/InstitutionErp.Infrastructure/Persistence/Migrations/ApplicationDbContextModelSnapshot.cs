@@ -17,7 +17,7 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.8")
+                .HasAnnotation("ProductVersion", "8.0.34")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -83,6 +83,10 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("address");
+
+                    b.Property<string>("BloodGroup")
+                        .HasColumnType("text")
+                        .HasColumnName("blood_group");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone")
@@ -555,6 +559,10 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("created_by");
 
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean")
                         .HasColumnName("is_deleted");
@@ -582,6 +590,9 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AcademicYearId")
                         .HasDatabaseName("ix_classes_academic_year_id");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_classes_department_id");
 
                     b.HasIndex("Name", "Section", "AcademicYearId")
                         .HasDatabaseName("ix_classes_name_section_academic_year_id");
@@ -634,6 +645,60 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_class_subjects_subject_id");
 
                     b.ToTable("class_subjects", (string)null);
+                });
+
+            modelBuilder.Entity("InstitutionErp.Domain.Entities.Department", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_departments");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_departments_name")
+                        .HasFilter("is_deleted = false");
+
+                    b.ToTable("departments", (string)null);
                 });
 
             modelBuilder.Entity("InstitutionErp.Domain.Entities.Exam", b =>
@@ -2398,7 +2463,15 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_classes_academic_years_academic_year_id");
 
+                    b.HasOne("InstitutionErp.Domain.Entities.Department", "Department")
+                        .WithMany("Classes")
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_classes_departments_department_id");
+
                     b.Navigation("AcademicYear");
+
+                    b.Navigation("Department");
                 });
 
             modelBuilder.Entity("InstitutionErp.Domain.Entities.ClassSubject", b =>
@@ -2805,6 +2878,11 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("InstitutionErp.Domain.Entities.ClassSubject", b =>
                 {
                     b.Navigation("Allocations");
+                });
+
+            modelBuilder.Entity("InstitutionErp.Domain.Entities.Department", b =>
+                {
+                    b.Navigation("Classes");
                 });
 
             modelBuilder.Entity("InstitutionErp.Domain.Entities.Exam", b =>

@@ -21,6 +21,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<AcademicYear> AcademicYears => Set<AcademicYear>();
+    public DbSet<Department> Departments => Set<Department>();
     public DbSet<ClassRoom> Classes => Set<ClassRoom>();
     public DbSet<Subject> Subjects => Set<Subject>();
     public DbSet<ClassSubject> ClassSubjects => Set<ClassSubject>();
@@ -106,9 +107,23 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         });
 
         // Academic Structure
+        modelBuilder.Entity<Department>(entity =>
+        {
+            entity.Property(d => d.Name).HasMaxLength(150).IsRequired();
+            entity.Property(d => d.Code).HasMaxLength(20);
+            entity.Property(d => d.Description).HasMaxLength(1000);
+            // Unique among live (not soft-deleted) departments; case-insensitive check is done in the API.
+            entity.HasIndex(d => d.Name).IsUnique().HasFilter("is_deleted = false");
+        });
+
         modelBuilder.Entity<ClassRoom>(entity =>
         {
             entity.HasIndex(c => new { c.Name, c.Section, c.AcademicYearId });
+            entity.HasOne(c => c.Department)
+                .WithMany(d => d.Classes)
+                .HasForeignKey(c => c.DepartmentId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Subject>(entity =>

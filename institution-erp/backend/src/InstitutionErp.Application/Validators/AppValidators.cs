@@ -214,3 +214,23 @@ public class CreateFeeStructureRequestValidator : AbstractValidator<CreateFeeStr
         });
     }
 }
+
+public class CreateDepartmentRequestValidator : AbstractValidator<CreateDepartmentRequest>
+{
+    public CreateDepartmentRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("Department name is required.").MaximumLength(150);
+        RuleFor(x => x.Code).MaximumLength(20);
+        RuleFor(x => x.Description).MaximumLength(1000);
+    }
+}
+
+public class UpdateDepartmentRequestValidator : AbstractValidator<UpdateDepartmentRequest>
+{
+    public UpdateDepartmentRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("Department name is required.").MaximumLength(150);
+        RuleFor(x => x.Code).MaximumLength(20);
+        RuleFor(x => x.Description).MaximumLength(1000);
+    }
+}

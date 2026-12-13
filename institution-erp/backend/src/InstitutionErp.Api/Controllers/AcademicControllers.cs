@@ -151,6 +151,7 @@ public class ClassesController : ControllerBase
     {
         var classes = await _db.Classes
             .Include(c => c.AcademicYear)
+            .Include(c => c.Department)
             .Include(c => c.Students)
             .Include(c => c.ClassSubjects)
             .Include(c => c.Allocations)
@@ -194,6 +195,8 @@ public class ClassesController : ControllerBase
                 Capacity = c.Capacity,
                 AcademicYearId = c.AcademicYearId,
                 AcademicYearName = c.AcademicYear?.Name ?? "",
+                DepartmentId = c.DepartmentId,
+                DepartmentName = c.Department?.Name,
                 StudentCount = c.Students.Count(s => s.Status == StudentStatus.Active && !s.IsDeleted),
                 ClassTeacherId = ctAlloc?.TeacherId,
                 ClassTeacherName = ctAlloc?.Teacher?.User?.FullName,
@@ -214,6 +217,7 @@ public class ClassesController : ControllerBase
     {
         var c = await _db.Classes
             .Include(c => c.AcademicYear)
+            .Include(c => c.Department)
             .Include(c => c.Students)
             .Include(c => c.ClassSubjects)
             .Include(c => c.Allocations)
@@ -234,6 +238,8 @@ public class ClassesController : ControllerBase
             Capacity = c.Capacity,
             AcademicYearId = c.AcademicYearId,
             AcademicYearName = c.AcademicYear?.Name ?? "",
+            DepartmentId = c.DepartmentId,
+            DepartmentName = c.Department?.Name,
             StudentCount = c.Students.Count(s => s.Status == StudentStatus.Active && !s.IsDeleted),
             ClassTeacherId = ctAlloc?.TeacherId,
             ClassTeacherName = ctAlloc?.Teacher?.User?.FullName,
@@ -250,12 +256,16 @@ public class ClassesController : ControllerBase
     [Authorize(Roles = "HOD")]
     public async Task<ActionResult<ClassRoomDto>> Create([FromBody] CreateClassRoomRequest request)
     {
+        var (department, departmentError) = await FindDepartmentAsync(request.DepartmentId);
+        if (departmentError != null) return departmentError;
+
         var cr = new ClassRoom
         {
             Name = request.Name,
             Section = request.Section,
             Capacity = request.Capacity,
-            AcademicYearId = request.AcademicYearId
+            AcademicYearId = request.AcademicYearId,
+            DepartmentId = department?.Id
         };
 
         _db.Classes.Add(cr);
@@ -271,6 +281,8 @@ public class ClassesController : ControllerBase
             FullName = cr.FullName,
             Capacity = cr.Capacity,
             AcademicYearId = cr.AcademicYearId,
+            DepartmentId = cr.DepartmentId,
+            DepartmentName = department?.Name,
             StudentCount = 0,
             SubjectCount = 0
         });
@@ -286,10 +298,15 @@ public class ClassesController : ControllerBase
             .FirstOrDefaultAsync(c => c.Id == id);
         if (cr == null) return NotFound(new { message = "Class not found." });
 
+        var (department, departmentError) = await FindDepartmentAsync(request.DepartmentId);
+        if (departmentError != null) return departmentError;
+
         cr.Name = request.Name;
         cr.Section = request.Section;
         cr.Capacity = request.Capacity;
         cr.AcademicYearId = request.AcademicYearId;
+        cr.DepartmentId = department?.Id;
+        cr.Department = department;
 
         await _db.SaveChangesAsync();
         await _auditLogService.LogAsync("UpdateClass", "ClassRoom", cr.Id.ToString(), null, request);
@@ -303,6 +320,8 @@ public class ClassesController : ControllerBase
             Capacity = cr.Capacity,
             AcademicYearId = cr.AcademicYearId,
             AcademicYearName = cr.AcademicYear?.Name ?? "",
+            DepartmentId = cr.DepartmentId,
+            DepartmentName = department?.Name,
             StudentCount = cr.Students.Count(s => s.Status == StudentStatus.Active && !s.IsDeleted)
         });
     }
@@ -336,6 +355,16 @@ public class ClassesController : ControllerBase
 
         await _auditLogService.LogAsync("DeleteClass", "ClassRoom", id.ToString());
         return Ok(new { message = "Class deleted successfully." });
+    }
+
+        /// <summary>No department chosen is fine; an unknown or deleted one is refused.</summary>
+    private async Task<(Department? Department, ActionResult? Error)> FindDepartmentAsync(Guid? departmentId)
+    {
+        if (departmentId == null || departmentId == Guid.Empty) return (null, null);
+        var department = await _db.Departments.FirstOrDefaultAsync(d => d.Id == departmentId);
+        return department == null
+            ? (null, BadRequest(new { message = "The selected department does not exist." }))
+            : (department, null);
     }
 
     [HttpGet("{id}/subjects")]

@@ -21,6 +21,8 @@ public class ClassRoomDto
     public int Capacity { get; set; }
     public Guid AcademicYearId { get; set; }
     public string AcademicYearName { get; set; } = string.Empty;
+    public Guid? DepartmentId { get; set; }
+    public string? DepartmentName { get; set; }
     public int StudentCount { get; set; }
     public Guid? ClassTeacherId { get; set; }
     public string? ClassTeacherName { get; set; }
@@ -31,8 +33,20 @@ public class ClassRoomDto
     public bool IsAttendanceMarkedToday { get; set; }
 }
 
-public record CreateClassRoomRequest(string Name, string Section, int Capacity, Guid AcademicYearId);
-public record UpdateClassRoomRequest(string Name, string Section, int Capacity, Guid AcademicYearId);
+public record CreateClassRoomRequest(string Name, string Section, int Capacity, Guid AcademicYearId, Guid? DepartmentId = null);
+public record UpdateClassRoomRequest(string Name, string Section, int Capacity, Guid AcademicYearId, Guid? DepartmentId = null);
+
+public class DepartmentDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Code { get; set; }
+    public string? Description { get; set; }
+    public int ClassCount { get; set; }
+}
+
+public record CreateDepartmentRequest(string Name, string? Code = null, string? Description = null);
+public record UpdateDepartmentRequest(string Name, string? Code = null, string? Description = null);
 public record AssignClassTeacherRequest(Guid TeacherId, Guid? SubjectId = null);
 
 public class SubjectDto

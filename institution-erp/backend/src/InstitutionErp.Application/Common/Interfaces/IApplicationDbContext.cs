@@ -10,6 +10,7 @@ public interface IApplicationDbContext
     DbSet<UserRole> UserRoles { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<AcademicYear> AcademicYears { get; }
+    DbSet<Department> Departments { get; }
     DbSet<ClassRoom> Classes { get; }
     DbSet<Subject> Subjects { get; }
     DbSet<ClassSubject> ClassSubjects { get; }

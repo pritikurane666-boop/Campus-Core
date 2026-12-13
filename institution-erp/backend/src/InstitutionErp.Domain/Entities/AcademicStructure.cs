@@ -12,6 +12,15 @@ public class AcademicYear : BaseEntity
     public ICollection<ClassRoom> Classes { get; set; } = new List<ClassRoom>();
 }
 
+public class Department : BaseEntity
+{
+    public string Name { get; set; } = string.Empty; // e.g. "Computer Science"
+    public string? Code { get; set; } // e.g. "CSE"
+    public string? Description { get; set; }
+
+    public ICollection<ClassRoom> Classes { get; set; } = new List<ClassRoom>();
+}
+
 public class ClassRoom : BaseEntity
 {
     public string Name { get; set; } = string.Empty; // e.g. "Grade 10" or "B.Tech CSE"
@@ -21,6 +30,9 @@ public class ClassRoom : BaseEntity
 
     public Guid AcademicYearId { get; set; }
     public AcademicYear AcademicYear { get; set; } = null!;
+
+    public Guid? DepartmentId { get; set; }
+    public Department? Department { get; set; }
 
     public ICollection<Student> Students { get; set; } = new List<Student>();
     public ICollection<ClassSubject> ClassSubjects { get; set; } = new List<ClassSubject>();
