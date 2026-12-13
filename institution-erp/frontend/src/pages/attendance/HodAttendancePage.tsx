@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { naturalCompare, plural } from '../../utils/format';
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock, Eye, GraduationCap, Users } from 'lucide-react';
 import { attendanceApi, teachersApi } from '../../api/endpoints';
 import type { AttendanceStatusName, ClassAttendanceOverview } from '../../types';
@@ -155,6 +157,7 @@ const StudentsView: React.FC = () => {
   }
 
   const markedCount = data?.filter((c) => c.isMarked).length ?? 0;
+  const sorted = [...(data ?? [])].sort((a, b) => naturalCompare(a.className, b.className));
 
   return (
     <div className="space-y-4">
@@ -179,17 +182,18 @@ const StudentsView: React.FC = () => {
         <div className="rounded-xl border border-dashed border-slate-200 p-10 text-center text-sm text-slate-500">No classes yet.</div>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {data.map((c) => (
+          {sorted.map((c) => (
             <button
               key={c.classRoomId}
               type="button"
               onClick={() => setOpenClass(c)}
-              className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-indigo-300 hover:shadow-md"
+              aria-label={`${c.className}: ${c.isMarked ? 'marked' : 'not marked'}. Open the class list.`}
+              className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-indigo-300 hover:shadow-md focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-300"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-slate-900">{c.className}</p>
-                  <p className="text-xs text-slate-500">{c.totalStudents} students</p>
+                  <p className="text-xs text-slate-500">{plural(c.totalStudents, 'student')}</p>
                 </div>
                 {c.isMarked ? (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
@@ -300,7 +304,13 @@ const TeachersView: React.FC = () => {
             ))}
           </ul>
         )}
-        <p className="text-xs text-slate-500">Teacher attendance is recorded in Teachers → Staff Attendance.</p>
+        <p className="text-xs text-slate-500">
+          To record teacher attendance, open{' '}
+          <Link to="/teachers?tab=attendance" className="font-semibold text-indigo-700 underline hover:text-indigo-800">
+            Teachers &amp; Staff › Staff Attendance
+          </Link>
+          .
+        </p>
       </section>
 
       <section className="space-y-3">
@@ -337,7 +347,7 @@ const TeachersView: React.FC = () => {
                     <td className="max-w-[9rem] px-3 py-3 sm:max-w-none">
                       <p className="truncate font-semibold text-slate-900">{s.teacherName}</p>
                       <p className="text-[11px] text-slate-500">
-                        {s.markedDays} day{s.markedDays === 1 ? '' : 's'} marked{s.lateDays ? ` · ${s.lateDays} late` : ''}
+                        {plural(s.markedDays, 'day')} marked{s.lateDays ? ` · ${s.lateDays} late` : ''}
                       </p>
                     </td>
                     <td className="px-2 py-3 text-center font-bold text-emerald-700">{s.presentDays}</td>
@@ -358,13 +368,14 @@ const TeachersView: React.FC = () => {
 
 /* ── Page ──────────────────────────────────────────────────────────────── */
 
-export const HodAttendancePage: React.FC = () => {
+export const HodAttendancePage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [tab, setTab] = useState<'students' | 'teachers'>('students');
 
   const tabButton = (key: 'students' | 'teachers', label: string, Icon: React.ElementType) => (
     <button
       type="button"
       onClick={() => setTab(key)}
+      aria-pressed={tab === key}
       className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-4 py-2 text-sm font-bold transition sm:flex-none ${
         tab === key ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
       }`}
@@ -378,9 +389,11 @@ export const HodAttendancePage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900">
-            <CalendarDays className="h-6 w-6 text-indigo-600" /> Attendance
-          </h1>
+          {!embedded && (
+            <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900">
+              <CalendarDays className="h-6 w-6 text-indigo-600" /> Attendance
+            </h1>
+          )}
           <p className="text-sm text-slate-500">View only. Teachers mark student attendance for their classes.</p>
         </div>
         <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-1">

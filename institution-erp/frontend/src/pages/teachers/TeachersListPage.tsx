@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { teachersApi, academicApi } from '../../api/endpoints';
@@ -14,7 +15,10 @@ export const TeachersListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<'directory' | 'attendance'>('directory');
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<'directory' | 'attendance'>(
+    searchParams.get('tab') === 'attendance' ? 'attendance' : 'directory'
+  );
   const [isAllocateModalOpen, setIsAllocateModalOpen] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
