@@ -66,6 +66,9 @@ export const VerifyOtpPage: React.FC = () => {
         err.response?.data?.detail ||
         'Verification failed. The code may be incorrect or expired.';
       setError(msg);
+      // Clear the boxes so the next code can be typed straight in, starting at the first box.
+      setCode('');
+      window.setTimeout(() => document.getElementById('totp-input')?.focus(), 0);
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);
