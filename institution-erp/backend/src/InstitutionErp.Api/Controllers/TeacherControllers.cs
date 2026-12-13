@@ -400,11 +400,26 @@ public class TeachersController : ControllerBase
     public async Task<IActionResult> DeleteTeacher(Guid id)
     {
         var teacher = await _db.Teachers
-            .Include(t => t.User)
+            .Include(t => t.User).ThenInclude(u => u.UserRoles).ThenInclude(ur => ur.Role)
             .Include(t => t.Allocations)
             .FirstOrDefaultAsync(t => t.Id == id);
 
         if (teacher == null) return NotFound(new { message = "Teacher not found." });
+
+        // Deleting a teacher deletes their login too, so the same guards as Users > Delete apply.
+        if (teacher.User != null)
+        {
+            if (teacher.UserId == _currentUserService.UserId)
+            {
+                return BadRequest(new { message = "You cannot delete your own account." });
+            }
+            var isHod = teacher.User.UserRoles.Any(ur => ur.Role != null && ur.Role.Name.ToLower() == "hod");
+            if (isHod && teacher.User.IsActive &&
+                !await _db.Users.AnyAsync(u => u.Id != teacher.UserId && u.IsActive && u.UserRoles.Any(ur => ur.Role.Name.ToLower() == "hod")))
+            {
+                return BadRequest(new { message = "This is the last active HOD and cannot be deleted." });
+            }
+        }
 
         if (teacher.Allocations.Count > 0)
         {
@@ -418,17 +433,28 @@ public class TeachersController : ControllerBase
             _db.TeacherAllocations.RemoveRange(teacher.Allocations);
         }
 
+        var originalEmail = teacher.User?.Email;
         if (teacher.User != null)
         {
             teacher.User.IsActive = false;
             teacher.User.IsDeleted = true;
+            // Free the address so the same person can be added again (unique index on users.email);
+            // the original email is kept in the audit log below.
+            teacher.User.Email = DeletedAccount.EmailFor(teacher.User.Id);
+            teacher.User.PasswordResetToken = null;
+            teacher.User.PasswordResetTokenExpires = null;
+
+            var refreshTokens = await _db.RefreshTokens.Where(rt => rt.UserId == teacher.User.Id && !rt.IsRevoked).ToListAsync();
+            foreach (var rt in refreshTokens) rt.IsRevoked = true;
         }
 
         _db.Teachers.Remove(teacher);
         await _db.SaveChangesAsync();
 
-        await _auditLogService.LogAsync("DeleteTeacher", "Teacher", id.ToString(), new { teacher.EmployeeCode, teacher.User?.FullName }, null);
+        await _auditLogService.LogAsync("DeleteTeacher", "Teacher", id.ToString(),
+            new { teacher.EmployeeCode, teacher.User?.FullName, email = originalEmail, userId = teacher.UserId }, null);
         DashboardCache.Invalidate(HttpContext);
+        UserAccess.Evict(HttpContext, teacher.UserId);
 
         return Ok(new { message = $"Teacher {teacher.User?.FullName ?? teacher.EmployeeCode} successfully deactivated/deleted." });
     }
@@ -991,6 +1017,23 @@ public class TeacherAttendanceController : ControllerBase
     {
         var targetDate = DateTime.SpecifyKind(request.Date.Date, DateTimeKind.Utc);
         var nextDate = targetDate.AddDays(1);
+        var today = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc);
+
+        if (targetDate > today)
+        {
+            return BadRequest(new { message = "Teacher attendance cannot be marked for a future date." });
+        }
+
+        // Soft-deleted teachers (and teachers whose account was deleted) are hidden by the query filters.
+        var teacherExists = await _db.Teachers.AnyAsync(t => t.Id == request.TeacherId && t.User != null && !t.User.IsDeleted);
+        if (!teacherExists)
+        {
+            return NotFound(new { message = "Teacher not found. They may have been removed from the Teachers list." });
+        }
+
+        var markedBy = User?.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                       ?? User?.FindFirst("email")?.Value
+                       ?? "HOD";
         var existing = await _db.TeacherAttendances
             .FirstOrDefaultAsync(a => a.TeacherId == request.TeacherId && a.Date >= targetDate && a.Date < nextDate);
 
@@ -998,6 +1041,7 @@ public class TeacherAttendanceController : ControllerBase
         {
             existing.Status = request.Status;
             existing.Remarks = request.Remarks;
+            existing.MarkedBy = markedBy;
         }
         else
         {
@@ -1006,11 +1050,13 @@ public class TeacherAttendanceController : ControllerBase
                 TeacherId = request.TeacherId,
                 Date = DateTime.SpecifyKind(targetDate, DateTimeKind.Utc),
                 Status = request.Status,
-                Remarks = request.Remarks
+                Remarks = request.Remarks,
+                MarkedBy = markedBy
             });
         }
 
         await _db.SaveChangesAsync();
+        DashboardCache.Invalidate(HttpContext);
         await _auditLogService.LogAsync("MarkTeacherAttendance", "TeacherAttendance", null, null, request);
 
         return Ok(new { message = "Teacher attendance recorded." });

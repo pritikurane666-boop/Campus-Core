@@ -6,16 +6,24 @@ using InstitutionErp.Domain.Enums;
 namespace InstitutionErp.Api.Services;
 
 /// <summary>
-/// Who counts as a teacher or student on the dashboards: an active profile whose login account
-/// still exists and is active. Soft-deleted profiles and users are already hidden by the global
-/// query filter; these rules add the status checks so the numbers match the Teachers/Students lists.
+/// Who counts as a teacher or student on the HOD dashboard. The totals match the default (unfiltered)
+/// Teachers and Students lists: every profile that is not deleted and whose login account is not deleted,
+/// whatever its status (a teacher on leave or resigned, an inactive student, a disabled login all still
+/// appear in those lists, so they are counted too). Attendance figures use the stricter
+/// <see cref="IsAttendingStudent"/> rule.
 /// </summary>
 public static class Headcount
 {
+    /// <summary>Same rows as GET /teachers: profile and login account not deleted.</summary>
     public static readonly Expression<Func<Teacher, bool>> IsCountedTeacher =
-        t => t.Status == TeacherStatus.Active && !t.IsDeleted && t.User != null && !t.User.IsDeleted && t.User.IsActive;
+        t => !t.IsDeleted && t.User != null && !t.User.IsDeleted;
 
+    /// <summary>Same rows as GET /students with no status filter: profile and login account not deleted.</summary>
     public static readonly Expression<Func<Student, bool>> IsCountedStudent =
+        s => !s.IsDeleted && s.User != null && !s.User.IsDeleted;
+
+    /// <summary>Students whose attendance counts today: active profile, login not deleted and active.</summary>
+    public static readonly Expression<Func<Student, bool>> IsAttendingStudent =
         s => s.Status == StudentStatus.Active && !s.IsDeleted && s.User != null && !s.User.IsDeleted && s.User.IsActive;
 }
 

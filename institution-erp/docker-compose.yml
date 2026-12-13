@@ -40,6 +40,8 @@ services:
         condition: service_started
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      # appsettings.Development.json defaults to the in-memory DB; in Docker we always want the Postgres container.
+      Database__Provider: Postgres
       ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection:-Host=postgres;Port=5432;Database=institution_erp;Username=postgres;Password=root}
       Jwt__Secret: ${Jwt__Secret:-DevelopmentSecretKeyForLocalTestingOnlyMinimum32CharactersLong!}
       Jwt__Issuer: ${Jwt__Issuer:-InstitutionErp}
