@@ -751,7 +751,7 @@ export const FeeManagementPage: React.FC = () => {
               </div>
             ) : (
               <div className="mt-8 text-center text-xs text-slate-400">
-                Please select a student on the left to view fee items.
+                Choose a student to see their fees.
               </div>
             )}
           </div>
