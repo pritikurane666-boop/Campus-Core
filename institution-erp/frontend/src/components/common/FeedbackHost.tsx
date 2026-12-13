@@ -39,10 +39,12 @@ export const FeedbackHost: React.FC = () => {
 
   return (
     <>
-      {/* Toasts: bottom-centre on phones (above any sticky action bar), top-right on desktop */}
+      {/* Toasts: bottom-centre on phones, top-right on desktop. A page with a sticky action bar sets
+          --toast-offset (its height) so toasts sit above the bar instead of over it. */}
       <div
         aria-live="polite"
-        className="fixed z-[70] inset-x-3 bottom-20 sm:bottom-auto sm:top-4 sm:right-4 sm:left-auto sm:w-96 flex flex-col gap-2 pointer-events-none"
+        style={{ '--toast-bottom': 'calc(var(--toast-offset, 0px) + 1rem)' } as React.CSSProperties}
+        className="fixed z-[70] inset-x-3 bottom-[var(--toast-bottom)] sm:bottom-auto sm:top-4 sm:right-4 sm:left-auto sm:w-96 flex flex-col gap-2 pointer-events-none"
       >
         {toasts.map((t) => {
           const s = toneStyles[t.tone];

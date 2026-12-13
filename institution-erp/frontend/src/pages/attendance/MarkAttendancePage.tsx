@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { attendanceApi, academicApi, studentsApi } from '../../api/endpoints';
+import { attendanceApi, academicApi, dashboardApi, studentsApi } from '../../api/endpoints';
+import { useAuth } from '../../store/authContext';
 import {
   CheckCircle2,
   XCircle,
@@ -16,11 +17,12 @@ import {
   Clock,
   CalendarOff,
   AlertCircle,
+  Eye,
 } from 'lucide-react';
 import { Skeleton } from '../../components/common/Skeleton';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { toast } from '../../utils/feedback';
-import { classOptionLabel, plural, sortClasses } from '../../utils/format';
+import { classOptionLabel, formatDate, plural, sortByRoll, sortClasses } from '../../utils/format';
 import type { AttendanceStatusName } from '../../types';
 
 type MarkStatus = AttendanceStatusName | 'Unmarked';
@@ -34,6 +36,15 @@ interface RollRow {
 }
 
 const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
+const LAST_CLASS_KEY = 'campuscore.attendance.lastClassId';
+
+const readLastClass = () => {
+  try {
+    return window.localStorage.getItem(LAST_CLASS_KEY) || '';
+  } catch {
+    return '';
+  }
+};
 
 /** Look of each status, shared by the cards, the list buttons and the counts. */
 const STATUS_STYLE: Record<AttendanceStatusName, { label: string; card: string; button: string; icon: React.ElementType }> = {
@@ -67,29 +78,56 @@ const STATUSES: AttendanceStatusName[] = ['Present', 'Absent', 'Late', 'Leave'];
 
 export const MarkAttendancePage: React.FC = () => {
   const queryClient = useQueryClient();
+  const { hasRole } = useAuth();
+  // The class list API returns every class to an HOD, so an HOD who also teaches needs the
+  // teacher's own list (the classes they are allocated to, including as class teacher).
+  const isHod = hasRole('HOD');
   const [searchParams] = useSearchParams();
   const initialClassId = searchParams.get('classId') || '';
 
   const [selectedClassId, setSelectedClassId] = useState(initialClassId);
+  // Same "today" the server uses for its same-day rule (UTC date).
   const [todayIso] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedDate, setSelectedDate] = useState(todayIso);
   const [viewStyle, setViewStyle] = useState<'cards' | 'table'>('cards');
   const [isEditing, setIsEditing] = useState(false);
   const [attendanceRecords, setAttendanceRecords] = useState<RollRow[]>([]);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  // Attendance can only be marked or changed on the same day; earlier days are view only.
+  const isPastDate = selectedDate < todayIso;
 
   // Teachers only get the classes they teach from the API.
   const { data: rawClasses } = useQuery({
     queryKey: ['classes-list'],
     queryFn: academicApi.getClasses,
   });
-  const classes = useMemo(() => sortClasses(rawClasses), [rawClasses]);
+  const { data: teacherDash } = useQuery({
+    queryKey: ['teacher-dashboard'],
+    queryFn: dashboardApi.getTeacher,
+    enabled: isHod,
+  });
+  const classes = useMemo(() => {
+    if (!isHod) return sortClasses(rawClasses);
+    if (!teacherDash) return [];
+    const mine = new Set(teacherDash.classesToMarkAttendance.map((c) => c.id));
+    return sortClasses((rawClasses ?? []).filter((c) => mine.has(c.id)));
+  }, [rawClasses, teacherDash, isHod]);
 
   useEffect(() => {
-    if (classes.length > 0 && !selectedClassId) {
-      setSelectedClassId(classes[0].id);
-    }
+    if (classes.length === 0) return;
+    if (selectedClassId && classes.some((c) => c.id === selectedClassId)) return;
+    // Reopen the class used last time, otherwise the first of the teacher's classes.
+    const last = readLastClass();
+    setSelectedClassId(classes.some((c) => c.id === last) ? last : classes[0].id);
   }, [classes, selectedClassId]);
+
+  useEffect(() => {
+    if (!selectedClassId) return;
+    try {
+      window.localStorage.setItem(LAST_CLASS_KEY, selectedClassId);
+    } catch {
+      /* private mode: nothing to remember */
+    }
+  }, [selectedClassId]);
 
   const { data: studentsData, isLoading: isStudentsLoading } = useQuery({
     queryKey: ['students-class-att', selectedClassId],
@@ -112,7 +150,7 @@ export const MarkAttendancePage: React.FC = () => {
 
   /** The roll as last saved; students with no saved record start unmarked (never silently Present). */
   const buildRoll = (): RollRow[] =>
-    (studentsData?.items ?? []).map((s) => {
+    sortByRoll(studentsData?.items ?? []).map((s) => {
       const existing = savedRecords.find((r) => r.studentId === s.id);
       return {
         studentId: s.id,
@@ -143,10 +181,8 @@ export const MarkAttendancePage: React.FC = () => {
       const base = isAlreadyMarked ? 'Attendance updated.' : 'Attendance saved.';
       const message =
         notified > 0 ? `${base} ${plural(notified, 'absent student')} will get an absence notice.` : base;
-      setSuccessMessage(message);
       toast.success(message);
       setIsEditing(false);
-      setTimeout(() => setSuccessMessage(null), 6000);
     },
     onError: (err: unknown) => {
       toast.error(`Attendance was not saved. ${getErrorMessage(err)}`);
@@ -164,6 +200,7 @@ export const MarkAttendancePage: React.FC = () => {
 
   // Tapping a card: unmarked -> Present -> Absent -> Present. Late / Leave are set in the list view.
   const handleCardClick = (studentId: string) => {
+    if (isPastDate) return;
     startEditingIfNeeded();
     setAttendanceRecords((prev) =>
       prev.map((r) =>
@@ -182,11 +219,13 @@ export const MarkAttendancePage: React.FC = () => {
   };
 
   const updateStudentStatus = (studentId: string, status: MarkStatus) => {
+    if (isPastDate) return;
     startEditingIfNeeded();
     setAttendanceRecords((prev) => prev.map((r) => (r.studentId === studentId ? { ...r, status } : r)));
   };
 
   const updateStudentRemarks = (studentId: string, remarks: string) => {
+    if (isPastDate) return;
     startEditingIfNeeded();
     setAttendanceRecords((prev) => prev.map((r) => (r.studentId === studentId ? { ...r, remarks } : r)));
   };
@@ -218,19 +257,43 @@ export const MarkAttendancePage: React.FC = () => {
   };
 
   const selectedClass = classes.find((c) => c.id === selectedClassId);
-  const canEdit = !isAlreadyMarked || isEditing;
+  const canEdit = !isPastDate && (!isAlreadyMarked || isEditing);
   const showSaveBar = canEdit && totalCount > 0;
 
+  // Keep toasts above the sticky save bar on phones (FeedbackHost reads --toast-offset).
+  const saveBarRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    const el = saveBarRef.current;
+    if (!showSaveBar || !el) {
+      root.style.removeProperty('--toast-offset');
+      return;
+    }
+    const update = () => root.style.setProperty('--toast-offset', `${el.offsetHeight}px`);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty('--toast-offset');
+    };
+  }, [showSaveBar]);
+
   return (
-    <div className={`space-y-5 ${showSaveBar ? 'pb-4' : ''}`}>
+    // Extra room at the bottom on phones so a toast never sits over the last student.
+    <div className={`space-y-5 ${showSaveBar ? 'pb-4' : 'pb-24 sm:pb-0'}`}>
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              {isAlreadyMarked ? (isEditing ? 'Edit attendance' : 'Attendance') : 'Mark attendance'}
+              {isPastDate ? 'Attendance' : isAlreadyMarked ? (isEditing ? 'Edit attendance' : 'Attendance') : 'Mark attendance'}
             </h1>
-            {isAlreadyMarked && (
+            {isPastDate ? (
+              <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 flex items-center gap-1">
+                <Eye className="w-3.5 h-3.5" /> View only
+              </span>
+            ) : isAlreadyMarked && (
               <span
                 className={`rounded-full border px-2.5 py-0.5 text-xs font-bold flex items-center gap-1 ${
                   isEditing ? 'bg-amber-100 border-amber-200 text-amber-800' : 'bg-emerald-100 border-emerald-200 text-emerald-800'
@@ -249,10 +312,12 @@ export const MarkAttendancePage: React.FC = () => {
             )}
           </div>
           <p className="text-sm text-slate-500">
-            {isAlreadyMarked
+            {isPastDate
+              ? `Showing ${formatDate(selectedDate)}. Past days are view only: attendance can be marked or changed only on the same day.`
+              : isAlreadyMarked
               ? isEditing
                 ? 'Change any student, then tap Update attendance at the bottom.'
-                : 'Attendance for this day is saved. Tap Edit attendance to make changes.'
+                : "Today's attendance is saved. To change it, tap the Edit attendance button."
               : 'Tap a student to mark them Present; tap again for Absent. Use the List view for Late or Leave.'}
           </p>
         </div>
@@ -282,7 +347,7 @@ export const MarkAttendancePage: React.FC = () => {
             </button>
           </div>
 
-          {isAlreadyMarked && !isEditing ? (
+          {isPastDate ? null : isAlreadyMarked && !isEditing ? (
             <button
               type="button"
               onClick={() => setIsEditing(true)}
@@ -294,6 +359,7 @@ export const MarkAttendancePage: React.FC = () => {
           ) : (
             totalCount > 0 && (
               <>
+                {!(unmarkedCount > 0 && markedCount > 0) && (
                 <button
                   type="button"
                   onClick={() => setAll('Present')}
@@ -302,6 +368,7 @@ export const MarkAttendancePage: React.FC = () => {
                   <CheckCheck className="h-4 w-4 text-emerald-600" />
                   All present
                 </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setAll('Absent')}
@@ -326,10 +393,16 @@ export const MarkAttendancePage: React.FC = () => {
         </div>
       </div>
 
-      {successMessage && (
-        <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800">
-          <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-          <span>{successMessage}</span>
+      {isPastDate && (
+        <div role="note" className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+          <Eye className="h-5 w-5 shrink-0 text-slate-500" />
+          <span>
+            This is a past day, shown for reference only.{' '}
+            <button type="button" onClick={() => setSelectedDate(todayIso)} className="font-semibold text-indigo-700 underline hover:text-indigo-800">
+              Go to today
+            </button>{' '}
+            to mark attendance.
+          </span>
         </div>
       )}
 
@@ -359,9 +432,13 @@ export const MarkAttendancePage: React.FC = () => {
             type="date"
             value={selectedDate}
             max={todayIso}
-            onChange={(e) => setSelectedDate(e.target.value)}
+            aria-describedby="att-date-help"
+            onChange={(e) => e.target.value && setSelectedDate(e.target.value > todayIso ? todayIso : e.target.value)}
             className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
           />
+          <p id="att-date-help" className="mt-1 text-[11px] text-slate-500">
+            Mark today only. Earlier days open view only.
+          </p>
         </div>
 
         <dl className="lg:col-span-2 grid grid-cols-3 sm:grid-cols-6 gap-2 rounded-lg bg-slate-50 p-3 border border-slate-100 text-center">
@@ -414,7 +491,8 @@ export const MarkAttendancePage: React.FC = () => {
                   type="button"
                   key={rec.studentId}
                   onClick={() => handleCardClick(rec.studentId)}
-                  aria-label={`${rec.studentName}, roll ${rec.rollNumber}: ${style ? style.label : 'not marked'}. Tap to change.`}
+                  disabled={isPastDate}
+                  aria-label={`${rec.studentName}, roll ${rec.rollNumber}: ${style ? style.label : 'not marked'}.${isPastDate ? '' : ' Tap to change.'}`}
                   className={`flex flex-col justify-between rounded-xl border-2 p-3.5 text-left transition-all duration-150 select-none active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-300 ${
                     style ? style.card : 'bg-white text-slate-800 border-slate-200 hover:border-indigo-400'
                   }`}
@@ -463,6 +541,7 @@ export const MarkAttendancePage: React.FC = () => {
                       key={st}
                       type="button"
                       aria-pressed={rec.status === st}
+                      disabled={isPastDate}
                       onClick={() => updateStudentStatus(rec.studentId, st)}
                       className={`rounded px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                         rec.status === st ? STATUS_STYLE[st].button : 'text-slate-600 hover:bg-slate-100'
@@ -477,6 +556,7 @@ export const MarkAttendancePage: React.FC = () => {
                   aria-label={`Note for ${rec.studentName}`}
                   placeholder="Note (optional), e.g. doctor's appointment"
                   value={rec.remarks}
+                  readOnly={isPastDate}
                   onChange={(e) => updateStudentRemarks(rec.studentId, e.target.value)}
                   className="w-full md:flex-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 focus:border-indigo-500 focus:outline-none"
                 />
@@ -490,7 +570,7 @@ export const MarkAttendancePage: React.FC = () => {
 
       {/* Save bar: sticks to the bottom of the screen so it is always reachable on phones */}
       {showSaveBar && (
-        <div className="sticky bottom-0 z-20 -mx-4 sm:mx-0 border-t sm:border border-slate-200 bg-white/95 backdrop-blur px-4 py-3 sm:rounded-xl shadow-[0_-4px_12px_rgba(15,23,42,0.06)] flex flex-col sm:flex-row sm:items-center gap-3">
+        <div ref={saveBarRef} className="sticky bottom-0 z-20 -mx-4 sm:mx-0 border-t sm:border border-slate-200 bg-white/95 backdrop-blur px-4 py-3 sm:rounded-xl shadow-[0_-4px_12px_rgba(15,23,42,0.06)] flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1 text-sm" aria-live="polite">
             {unmarkedCount > 0 ? (
               <span className="flex items-center gap-1.5 font-semibold text-amber-700">
@@ -516,7 +596,7 @@ export const MarkAttendancePage: React.FC = () => {
                 Cancel
               </button>
             )}
-            {unmarkedCount > 0 && (
+            {unmarkedCount > 0 && markedCount > 0 && (
               <button
                 type="button"
                 onClick={markRestPresent}
