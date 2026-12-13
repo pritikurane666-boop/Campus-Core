@@ -34,6 +34,16 @@ public static class DependencyInjection
             }
         }
 
+        // Local runs and tests use a private in-memory database so they never touch the live one.
+        var provider = configuration["Database:Provider"];
+        if (string.Equals(provider, "InMemory", StringComparison.OrdinalIgnoreCase))
+        {
+            var dbName = configuration["Database:Name"] ?? "campuscore-local";
+            services.AddDbContext<ApplicationDbContext>(options =>
+                options.UseInMemoryDatabase(dbName)
+                    .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning)));
+        }
+        else
         services.AddDbContext<ApplicationDbContext>(options =>
         {
             options.UseNpgsql(connectionString, npgsql =>
