@@ -5,7 +5,7 @@ import { timetableApi, academicApi, teachersApi, dashboardApi, studentsApi } fro
 
 import Modal from '../../components/ui/Modal';
 import { Skeleton } from '../../components/common/Skeleton';
-import { Plus, Trash2, Clock, MapPin, User, BookOpen, Lock, Unlock, AlertTriangle, Layers, UserCheck, Award, Bell, ArrowLeft } from 'lucide-react';
+import { Plus, Trash2, Clock, MapPin, User, BookOpen, Lock, Unlock, AlertTriangle, Layers, UserCheck, Award, Bell, ArrowLeft, CalendarDays } from 'lucide-react';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
@@ -183,6 +183,7 @@ export const TimetablePage: React.FC = () => {
   });
 
   const isTimetableLocked = !!yearStatus?.isFixed;
+  const studentTimetableEmpty = isStudent && !isLoading && (timetable?.length ?? 0) === 0;
 
   const fixYearMutation = useMutation({
     mutationFn: (yearId: string) => timetableApi.fixYear(yearId),
@@ -290,19 +291,19 @@ export const TimetablePage: React.FC = () => {
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
               {isStudent ? 'My Class Weekly Timetable' : viewMode === 'my-schedule' ? 'My Teaching Timetable' : 'Institutional Timetable'}
             </h1>
-            {isTimetableLocked ? (
+            {isStudent ? null : isTimetableLocked ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-800 shadow-2xs">
-                <Lock className="h-3 w-3" /> Fixed & Published
+                <Lock className="h-3 w-3" /> Published
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-800 shadow-2xs">
-                <Unlock className="h-3 w-3" /> In Draft Mode
+                <Unlock className="h-3 w-3" /> Draft (not published)
               </span>
             )}
           </div>
           <p className="text-sm text-slate-500">
             {isStudent
-              ? 'Your weekly lecture schedule: period timings, subject allocations, faculty instructors and classroom numbers'
+              ? 'Your weekly classes: times, subjects, teachers and rooms'
               : viewMode === 'my-schedule'
               ? 'Your personal lecture schedule: where, when, and what subject you are teaching each week'
               : 'Interactive weekly schedule matrix, teacher allocations and lecture period distribution'}
@@ -454,7 +455,7 @@ export const TimetablePage: React.FC = () => {
       )}
 
       {/* Lock Notification Banner */}
-      {isTimetableLocked && (
+      {isTimetableLocked && !isStudent && (
         <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-teal-50/50 to-indigo-50/40 p-4 text-xs shadow-sm">
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-2xs">
@@ -510,7 +511,7 @@ export const TimetablePage: React.FC = () => {
           ) : (
             <span className="text-amber-700 italic flex items-center gap-1">
               <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
-              No subjects linked to this class yet. Go to Classes & Subjects to add syllabus curriculum.
+              {isStudent ? 'No subjects added to your class yet.' : 'No subjects linked to this class yet. Add them from Classes.'}
             </span>
           )}
         </div>
@@ -562,6 +563,12 @@ export const TimetablePage: React.FC = () => {
       </div>
 
       {/* Weekly Matrix Grid */}
+      {studentTimetableEmpty ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+          <CalendarDays className="mx-auto h-8 w-8 text-slate-300" />
+          <p className="mt-2 text-sm font-semibold text-slate-700">Your timetable will appear here once published.</p>
+        </div>
+      ) : (
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="min-w-full divide-y divide-slate-200 text-left">
           <thead>
@@ -719,6 +726,7 @@ export const TimetablePage: React.FC = () => {
           </tbody>
         </table>
       </div>
+      )}
 
       {/* Add Slot Modal */}
       {!isStudent && (

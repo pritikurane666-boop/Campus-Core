@@ -145,14 +145,17 @@ export const NoticesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter */}
-      <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      {/* Filter (staff only: a student only receives notices meant for students or their class) */}
+      {(isHod || isTeacher) && (
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <Filter className="h-4 w-4 text-slate-400" />
-        <span className="text-xs font-semibold text-slate-600">Audience Filter:</span>
+        <span className="text-xs font-semibold text-slate-600">Show:</span>
         <div className="flex gap-1.5 flex-wrap">
           {['', 'All', 'HOD', 'Teacher', 'Student', 'SpecificClass'].map((aud) => (
             <button
               key={aud}
+              type="button"
+              aria-pressed={audienceFilter === aud}
               onClick={() => setAudienceFilter(aud)}
               className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
                 audienceFilter === aud
@@ -160,11 +163,12 @@ export const NoticesPage: React.FC = () => {
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {aud === '' ? 'Show Everything' : aud === 'SpecificClass' ? 'Class Specific' : aud === 'HOD' ? 'HOD' : aud}
+              {aud === '' ? 'Everything' : aud === 'All' ? 'Everyone' : aud === 'SpecificClass' ? 'One class' : aud === 'Student' ? 'Students' : aud === 'Teacher' ? 'Teachers' : 'HOD'}
             </button>
           ))}
         </div>
       </div>
+      )}
 
       {/* Notices Grid */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
