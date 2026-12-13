@@ -34,21 +34,27 @@ export const VerifyOtpPage: React.FC = () => {
     return () => clearInterval(timer);
   }, [cooldown]);
 
-  const handleSubmit = async (e?: React.FormEvent) => {
+  const submittingRef = useRef(false);
+
+  // `codeOverride` lets auto-submit pass the digits it just received, so it never
+  // reads a `code` state value from before the last key press.
+  const handleSubmit = async (e?: React.FormEvent, codeOverride?: string) => {
     if (e) e.preventDefault();
-    if (!pendingOtp) return;
-    if (code.length !== 6) {
+    if (!pendingOtp || submittingRef.current) return;
+    const value = codeOverride ?? code;
+    if (!/^\d{6}$/.test(value)) {
       setError('Please enter all 6 digits of the verification code.');
       return;
     }
 
     setError(null);
     setIsSubmitting(true);
+    submittingRef.current = true;
 
     try {
       const res = await authApi.verifyOtp({
         challengeId: pendingOtp.challengeId,
-        code,
+        code: value,
       });
 
       isSuccessRef.current = true;
@@ -61,6 +67,7 @@ export const VerifyOtpPage: React.FC = () => {
         'Verification failed. The code may be incorrect or expired.';
       setError(msg);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -131,19 +138,17 @@ export const VerifyOtpPage: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
-              <label className="block text-center text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-4">
-                6-Digit Security Code
+              <label htmlFor="totp-input" className="block text-center text-sm font-medium text-slate-600 dark:text-slate-400 mb-4">
+                Enter the 6-digit code from the email
               </label>
               <TotpInput
                 value={code}
                 onChange={(val) => {
                   setCode(val);
                   if (error) setError(null);
-                  if (val.length === 6) {
-                    // Auto-submit when all 6 digits entered
-                    setTimeout(() => {
-                      handleSubmit();
-                    }, 50);
+                  if (/^\d{6}$/.test(val)) {
+                    // Auto-submit with the value we were just given (not the older state).
+                    void handleSubmit(undefined, val);
                   }
                 }}
                 disabled={isSubmitting}
@@ -153,7 +158,7 @@ export const VerifyOtpPage: React.FC = () => {
 
             <button
               type="submit"
-              disabled={isSubmitting || code.length !== 6}
+              disabled={isSubmitting || !/^\d{6}$/.test(code)}
               className="w-full flex justify-center items-center gap-2 py-3 px-4 border border-transparent rounded-xl shadow-md text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-150"
             >
               {isSubmitting ? (
