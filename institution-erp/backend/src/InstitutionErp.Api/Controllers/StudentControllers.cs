@@ -266,10 +266,12 @@ public class StudentsController : ControllerBase
     [Authorize(Roles = "HOD")]
     public async Task<ActionResult<StudentDto>> Create([FromBody] CreateStudentRequest request)
     {
-        if (await _db.Users.AnyAsync(u => u.Email.ToLower() == request.Email.ToLower()))
+        if (await EmailTakenAsync(request.Email, null))
         {
             return BadRequest(new { message = "Email already in use." });
         }
+        var detailsError = await ValidateDetailsAsync(request.ClassRoomId, request.RollNumber, request.DateOfBirth, null);
+        if (detailsError != null) return BadRequest(new { message = detailsError });
 
         var strategy = _db.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync<ActionResult<StudentDto>>(async () =>
@@ -287,7 +289,7 @@ public class StudentsController : ControllerBase
             {
                 var user = new User
                 {
-                    Email = request.Email,
+                    Email = request.Email.Trim(),
                     FirstName = request.FirstName,
                     LastName = request.LastName,
                     PhoneNumber = request.PhoneNumber,
@@ -304,7 +306,7 @@ public class StudentsController : ControllerBase
                 {
                     UserId = user.Id,
                     StudentRegistrationNumber = regNo,
-                    RollNumber = request.RollNumber,
+                    RollNumber = request.RollNumber.Trim(),
                     DateOfBirth = DateTime.SpecifyKind(request.DateOfBirth, DateTimeKind.Utc),
                     Gender = request.Gender,
                     BloodGroup = request.BloodGroup,
@@ -497,6 +499,34 @@ public class StudentsController : ControllerBase
     }
 
 
+    /// <summary>
+    /// True when another login already uses this email (case-insensitive). Deleted accounts count too,
+    /// because the email column is unique in the database.
+    /// </summary>
+    private Task<bool> EmailTakenAsync(string email, Guid? exceptUserId)
+    {
+        var lower = email.Trim().ToLower();
+        return _db.Users.IgnoreQueryFilters()
+            .AnyAsync(u => u.Email.ToLower() == lower && (exceptUserId == null || u.Id != exceptUserId));
+    }
+
+    /// <summary>Class must exist, roll number must be free in that class, date of birth cannot be in the future.</summary>
+    private async Task<string?> ValidateDetailsAsync(Guid classRoomId, string? rollNumber, DateTime dateOfBirth, Guid? exceptStudentId)
+    {
+        if (classRoomId == Guid.Empty || !await _db.Classes.AnyAsync(c => c.Id == classRoomId))
+            return "Choose a valid class.";
+        if (string.IsNullOrWhiteSpace(rollNumber))
+            return "Enter a roll number.";
+        if (dateOfBirth.Date > DateTime.UtcNow.Date)
+            return "Date of birth cannot be in the future.";
+
+        var roll = rollNumber.Trim().ToLower();
+        var rollTaken = await _db.Students.AnyAsync(s =>
+            s.ClassRoomId == classRoomId && s.RollNumber.ToLower() == roll && (exceptStudentId == null || s.Id != exceptStudentId));
+        if (rollTaken) return $"Roll number {rollNumber.Trim()} is already used by another student in this class.";
+        return null;
+    }
+
     [HttpPut("{id}")]
     [Authorize(Roles = "HOD")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateStudentRequest request)
@@ -504,26 +534,30 @@ public class StudentsController : ControllerBase
         var student = await _db.Students.Include(s => s.User).FirstOrDefaultAsync(s => s.Id == id);
         if (student == null) return NotFound();
 
+        var newEmail = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+        if (newEmail != null && await EmailTakenAsync(newEmail, student.UserId))
+        {
+            return BadRequest(new { message = "That email is already used by another account." });
+        }
+        var detailsError = await ValidateDetailsAsync(request.ClassRoomId, request.RollNumber, request.DateOfBirth, student.Id);
+        if (detailsError != null) return BadRequest(new { message = detailsError });
+
         if (student.User != null)
         {
             student.User.FirstName = request.FirstName;
             student.User.LastName = request.LastName;
             student.User.PhoneNumber = request.PhoneNumber;
-            if (!string.IsNullOrWhiteSpace(request.Email))
+            if (newEmail != null)
             {
-                student.User.Email = request.Email;
+                student.User.Email = newEmail;
             }
         }
 
-        student.RollNumber = request.RollNumber;
+        student.RollNumber = request.RollNumber.Trim();
         student.DateOfBirth = DateTime.SpecifyKind(request.DateOfBirth, DateTimeKind.Utc);
         student.Gender = request.Gender;
         student.BloodGroup = request.BloodGroup;
         student.Address = request.Address;
-        if (student.ClassRoomId != request.ClassRoomId && !await _db.Classes.AnyAsync(c => c.Id == request.ClassRoomId))
-        {
-            return BadRequest(new { message = "Choose a valid class." });
-        }
         student.ClassRoomId = request.ClassRoomId;
         student.Status = request.Status;
 
