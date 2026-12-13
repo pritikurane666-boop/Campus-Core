@@ -40,7 +40,10 @@ export const NotificationDropdown: React.FC = () => {
   return (
     <div className="relative">
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+        aria-expanded={isOpen}
         className="relative p-2 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
       >
         <Bell className="w-5 h-5" />
@@ -90,7 +93,9 @@ export const NotificationDropdown: React.FC = () => {
                       <p className="font-medium text-xs text-slate-900 dark:text-slate-100">{n.title}</p>
                       {!n.isRead && (
                         <button
+                          type="button"
                           onClick={() => markReadMutation.mutate(n.id)}
+                          aria-label="Mark as read"
                           className="text-slate-400 hover:text-primary-600 p-0.5 rounded"
                           title="Mark read"
                         >

@@ -1183,7 +1183,7 @@ export const FeeManagementPage: React.FC = () => {
                       />
                     </div>
                     {structureItems.length > 1 && (
-                      <button
+                      <button aria-label="Remove fee component"
                         type="button"
                         onClick={() => handleRemoveItem(idx)}
                         className="rounded p-1 text-slate-400 hover:text-rose-600"

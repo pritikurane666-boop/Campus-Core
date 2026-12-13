@@ -282,7 +282,7 @@ export const TeachersListPage: React.FC = () => {
                       <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                         Active
                       </span>
-                      <button
+                      <button aria-label="Reset Faculty Password"
                         type="button"
                         onClick={() => {
                           setResetPasswordTeacher(t);
@@ -387,7 +387,7 @@ export const TeachersListPage: React.FC = () => {
                             title={a.isClassTeacher ? 'Class Teacher' : 'Subject Teacher'}
                           >
                             <span>{a.className} ({a.subjectName}) {a.isClassTeacher && '★ CT'}</span>
-                            <button
+                            <button aria-label={`Deallocate ${a.className} (${a.subjectName})`}
                               type="button"
                               disabled={deallocateMutation.isPending}
                               onClick={(e) => {

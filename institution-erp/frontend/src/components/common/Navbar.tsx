@@ -70,7 +70,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
         <div className="px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={onToggleSidebar}
+              aria-label="Open menu"
               className="md:hidden p-2 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <Menu className="w-5 h-5" />
@@ -112,16 +114,20 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
 
               {/* Reset/Change Password Button (Available for all roles: Student, Teacher, Admin) */}
               <button
+                type="button"
                 onClick={handleOpenPasswordModal}
-                title="Change / Reset Password"
+                title="Change password"
+                aria-label="Change password"
                 className="p-2 ml-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-xl transition-all duration-150 active:scale-95"
               >
                 <KeyRound className="w-4 h-4" />
               </button>
 
               <button
+                type="button"
                 onClick={() => logout()}
-                title="Logout"
+                title="Sign out"
+                aria-label="Sign out"
                 className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all duration-150 active:scale-95"
               >
                 <LogOut className="w-4 h-4" />
@@ -173,6 +179,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
               <button
                 type="button"
                 onClick={() => setShowCurrent(!showCurrent)}
+                aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
               >
                 {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -197,6 +204,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
               <button
                 type="button"
                 onClick={() => setShowNew(!showNew)}
+                aria-label={showNew ? 'Hide new password' : 'Show new password'}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
               >
                 {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}

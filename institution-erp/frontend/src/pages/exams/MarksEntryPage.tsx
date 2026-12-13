@@ -217,6 +217,8 @@ export const MarksEntryPage: React.FC = () => {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
           <button
+            type="button"
+            aria-label="Back to exams"
             onClick={() => navigate('/exams')}
             className="rounded-lg border border-slate-300 p-2 text-slate-600 hover:bg-slate-50 transition"
           >

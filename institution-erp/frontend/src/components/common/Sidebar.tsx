@@ -143,7 +143,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close menu"
             className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600 active:scale-95 transition-all duration-150"
           >
             <X className="w-5 h-5" />

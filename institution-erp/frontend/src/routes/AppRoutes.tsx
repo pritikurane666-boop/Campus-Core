@@ -5,6 +5,7 @@ import { useAuth } from '../store/authContext';
 // Layouts
 import { MainLayout } from '../layouts/MainLayout';
 import { PublicLayout } from '../layouts/PublicLayout';
+import { NoAccess } from '../components/common/NoAccess';
 
 // Auth Pages
 import { LoginPage } from '../pages/auth/LoginPage';
@@ -57,25 +58,19 @@ const RoleDashboardDispatcher: React.FC = () => {
 };
 
 // HOD Only Guard (HOD: Admin Governance, Fees, Teachers, Admissions, Student Directory)
-const HodOnly: React.FC<{ children: React.ReactNode; fallback?: string }> = ({
-  children,
-  fallback = '/dashboard',
-}) => {
+const HodOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { hasRole } = useAuth();
   if (!hasRole('HOD')) {
-    return <Navigate to={fallback} replace />;
+    return <NoAccess />;
   }
   return <>{children}</>;
 };
 
 // Staff Only Guard (HOD or Teacher: Classroom management, Attendance, Student Portal, Marks Entry)
-const StaffOnly: React.FC<{ children: React.ReactNode; fallback?: string }> = ({
-  children,
-  fallback = '/dashboard',
-}) => {
+const StaffOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { hasRole } = useAuth();
   if (!hasRole(['HOD', 'Teacher'])) {
-    return <Navigate to={fallback} replace />;
+    return <NoAccess />;
   }
   return <>{children}</>;
 };
