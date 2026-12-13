@@ -8,7 +8,7 @@ import { Skeleton } from '../../components/common/Skeleton';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { toast, confirmDialog } from '../../utils/feedback';
-import { formatDate, sortClasses, classOptionLabel, formatINR, plural } from '../../utils/format';
+import { formatDate, sortByRoll, sortClasses, classOptionLabel, formatINR, plural } from '../../utils/format';
 import {
   Search,
   CreditCard,
@@ -84,10 +84,17 @@ export const FeeManagementPage: React.FC = () => {
     enabled: studentSearch.length >= 2,
   });
 
-  // Recent students for quick selection
+  // Recent students for quick selection: the most recently enrolled first. The list API has no
+  // "newest first" order, so fetch a page and sort by admission date here.
   const { data: recentStudents } = useQuery({
     queryKey: ['recent-students-fee-picker'],
-    queryFn: () => studentsApi.getList({ pageSize: 5 }),
+    queryFn: async () => {
+      const res = await studentsApi.getList({ pageSize: 200 });
+      const items = [...res.items]
+        .sort((a, b) => (b.admissionDate || '').localeCompare(a.admissionDate || ''))
+        .slice(0, 5);
+      return { ...res, items };
+    },
   });
 
   // Fetch fees for selected student
@@ -540,7 +547,7 @@ export const FeeManagementPage: React.FC = () => {
             {searchResults && searchResults.items.length > 0 ? (
               <div className="space-y-1.5">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Search Results</p>
-                {searchResults.items.map((s) => (
+                {sortByRoll(searchResults.items).map((s) => (
                   <button
                     key={s.id}
                     onClick={() => setSelectedStudent(s)}

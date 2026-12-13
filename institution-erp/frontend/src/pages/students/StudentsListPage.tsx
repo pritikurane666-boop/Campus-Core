@@ -11,7 +11,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { formatDate, todayISO, sortClasses, classOptionLabel } from '../../utils/format';
+import { formatDate, todayISO, sortByRoll, sortClasses, classOptionLabel } from '../../utils/format';
 export const StudentsListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -121,6 +121,9 @@ export const StudentsListPage: React.FC = () => {
         classId: selectedClassId || undefined,
       }),
   });
+
+  // The API pages by roll number as text ("1, 10, 2"); show each page in natural order (1, 2, 10).
+  const pageStudents = useMemo(() => sortByRoll(data?.items), [data]);
 
   const invalidateAllStudentCaches = () => {
     queryClient.invalidateQueries({ queryKey: ['students-list'] });
@@ -522,7 +525,7 @@ export const StudentsListPage: React.FC = () => {
       {viewMode === 'table' ? (
         <DataTable
           columns={columns}
-          data={data?.items || []}
+          data={pageStudents}
           isLoading={isLoading}
           page={page}
           totalPages={data?.totalPages || 1}
@@ -539,7 +542,7 @@ export const StudentsListPage: React.FC = () => {
           ) : data?.items && data.items.length > 0 ? (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {data.items.map((student) => (
+                {pageStudents.map((student) => (
                   <div
                     key={student.id}
                     className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md transition"

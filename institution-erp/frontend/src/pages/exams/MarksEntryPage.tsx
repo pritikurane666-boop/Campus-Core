@@ -18,6 +18,7 @@ import {
   Eye,
 } from 'lucide-react';
 
+import { sortByRoll } from '../../utils/format';
 export const MarksEntryPage: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -131,7 +132,7 @@ export const MarksEntryPage: React.FC = () => {
   useEffect(() => {
     if (marksData) {
       setMarksState(
-        marksData.map((m: any) => ({
+        sortByRoll(marksData as any[]).map((m: any) => ({
           studentId: m.studentId,
           rollNumber: m.rollNumber || 'N/A',
           studentName: m.studentName || 'Student',

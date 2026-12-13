@@ -28,7 +28,7 @@ import {
 import { useAuth } from '../../store/authContext';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { plural, sortClasses } from '../../utils/format';
+import { sortByRoll, sortClasses, plural } from '../../utils/format';
 
 export const ClassesPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -411,7 +411,7 @@ export const ClassesPage: React.FC = () => {
     if (ok) removeSubjectMutation.mutate({ classId, subjectId });
   };
 
-  const filteredStudents = classStudents?.filter((st) => {
+  const filteredStudents = sortByRoll(classStudents).filter((st) => {
     if (!studentSearch.trim()) return true;
     const query = studentSearch.toLowerCase();
     return (

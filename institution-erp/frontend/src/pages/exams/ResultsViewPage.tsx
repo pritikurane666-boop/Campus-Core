@@ -22,7 +22,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 
-import { formatDate } from '../../utils/format';
+import { formatDate, sortByRoll } from '../../utils/format';
 export const ResultsViewPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
@@ -80,7 +80,7 @@ export const ResultsViewPage: React.FC = () => {
   // Filtered student list
   const filteredStudents = useMemo(() => {
     if (!classReport?.students) return [];
-    return classReport.students.filter((st: ClassStudentResult) => {
+    return sortByRoll(classReport.students).filter((st: ClassStudentResult) => {
       const matchQuery =
         !searchQuery ||
         st.studentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
