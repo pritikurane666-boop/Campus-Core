@@ -38,7 +38,7 @@ import {
 import { useAuth } from '../../store/authContext';
 import { Student, StudentExamResult, TimetableEntry, Notice } from '../../types';
 
-import { formatDate, formatTime, sortClasses, formatINR } from '../../utils/format';
+import { noticeAudienceLabel, formatDate, formatTime, sortClasses, formatINR } from '../../utils/format';
 export const ParentDashboardPage: React.FC = () => {
   const { hasRole } = useAuth();
   const queryClient = useQueryClient();
@@ -1657,7 +1657,7 @@ export const ParentDashboardPage: React.FC = () => {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800 dark:text-indigo-300">
-                        {n.audience === 'All' ? 'Campus-Wide Circular' : n.targetClassName || 'Class Notice'}
+                        {n.audience === 'All' ? 'For everyone' : n.audience === 'SpecificClass' ? noticeAudienceLabel(n) : `For ${noticeAudienceLabel(n).toLowerCase()}`}
                       </span>
                       <span className="text-[10px] text-slate-400">
                         {formatDate(n.createdAt)}

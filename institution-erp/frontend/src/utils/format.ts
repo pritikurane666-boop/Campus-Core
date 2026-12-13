@@ -117,3 +117,21 @@ export const todayISO = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+
+/** Who a notice is for, in plain words: "Everyone", "Students", "Class: FY - A", … */
+export const noticeAudienceLabel = (n: { audience: string; targetClassName?: string | null }) => {
+  switch (n.audience) {
+    case 'All':
+      return 'Everyone';
+    case 'Student':
+      return 'Students';
+    case 'Teacher':
+      return 'Teachers';
+    case 'HOD':
+      return 'HOD';
+    case 'SpecificClass':
+      return n.targetClassName ? `Class: ${n.targetClassName}` : 'One class';
+    default:
+      return n.targetClassName ? `Class: ${n.targetClassName}` : n.audience;
+  }
+};
