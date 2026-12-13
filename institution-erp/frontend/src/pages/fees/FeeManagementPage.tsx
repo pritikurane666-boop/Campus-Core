@@ -7,7 +7,7 @@ import Modal from '../../components/ui/Modal';
 import { Skeleton } from '../../components/common/Skeleton';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
-import { toast } from '../../utils/feedback';
+import { toast, confirmDialog } from '../../utils/feedback';
 import {
   Search,
   CreditCard,
@@ -298,7 +298,7 @@ export const FeeManagementPage: React.FC = () => {
     0
   );
 
-  const handleSubmitStructure = (e: React.FormEvent) => {
+  const handleSubmitStructure = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!structureName.trim()) {
       toast.error('Please specify a fee structure name.');
@@ -314,9 +314,12 @@ export const FeeManagementPage: React.FC = () => {
     }
 
     if (selectedClassId === ALL_CLASSES && !editingStructureId) {
-      if (!window.confirm('Create this fee plan for every class? Classes that already have a plan for this academic year are skipped.')) {
-        return;
-      }
+      const ok = await confirmDialog({
+        title: 'Create this fee plan for every class?',
+        message: 'Classes that already have a plan for this academic year are skipped.',
+        confirmLabel: 'Create for all classes',
+      });
+      if (!ok) return;
       saveForAllClassesMutation.mutate({
         name: structureName.trim(),
         academicYearId: selectedYearId || currentYearId(),
@@ -773,10 +776,14 @@ export const FeeManagementPage: React.FC = () => {
                     </button>
                     {fs.id && (
                       <button
-                        onClick={() => {
-                          if (confirm(`Are you sure you want to delete "${fs.name}"?`)) {
-                            deleteStructureMutation.mutate(fs.id);
-                          }
+                        type="button"
+                        onClick={async () => {
+                          const ok = await confirmDialog({
+                            title: `Delete the fee plan "${fs.name}"?`,
+                            confirmLabel: 'Delete plan',
+                            tone: 'danger',
+                          });
+                          if (ok) deleteStructureMutation.mutate(fs.id);
                         }}
                         className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
                       >

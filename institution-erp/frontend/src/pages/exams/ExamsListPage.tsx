@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { Exam, StudentExamResult } from '../../types';
 
-import { toast } from '../../utils/feedback';
+import { toast, confirmDialog } from '../../utils/feedback';
 import { getErrorMessage } from '../../utils/errorMessage';
 export const ExamsListPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -728,7 +728,14 @@ export const ExamsListPage: React.FC = () => {
                   {isAdmin && (
                     <button
                       onClick={async () => {
-                        if (window.confirm(`Delete ${ex.name}? This will remove the examination roster and marks.`)) {
+                        if (
+                          await confirmDialog({
+                            title: `Delete ${ex.name}?`,
+                            message: 'The exam and every mark entered for it will be removed. This cannot be undone.',
+                            confirmLabel: 'Delete exam',
+                            tone: 'danger',
+                          })
+                        ) {
                           try {
                             await examsApi.delete(ex.id);
                             queryClient.invalidateQueries({ queryKey: ['exams-list'] });
@@ -747,10 +754,13 @@ export const ExamsListPage: React.FC = () => {
 
                   {isAdmin && !ex.isPublished && (
                     <button
-                      onClick={() => {
-                        if (window.confirm(`Publish ${ex.name} results? This will lock marks and make report cards downloadable.`)) {
-                          publishMutation.mutate(ex.id);
-                        }
+                      onClick={async () => {
+                        const ok = await confirmDialog({
+                          title: `Publish results for ${ex.name}?`,
+                          message: 'Marks will be locked and students can see their results and report cards.',
+                          confirmLabel: 'Publish results',
+                        });
+                        if (ok) publishMutation.mutate(ex.id);
                       }}
                       className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700 transition"
                     >

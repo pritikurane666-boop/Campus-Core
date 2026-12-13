@@ -9,7 +9,7 @@ import { Plus, Trash2, Clock, MapPin, User, BookOpen, Lock, Unlock, AlertTriangl
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
-import { toast } from '../../utils/feedback';
+import { toast, confirmDialog } from '../../utils/feedback';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export interface PeriodColumn {
@@ -206,28 +206,26 @@ export const TimetablePage: React.FC = () => {
     },
   });
 
-  const handleToggleFixTimetable = () => {
+  const handleToggleFixTimetable = async () => {
     if (!academicYearId) {
       toast.error('Academic year is not specified for this classroom cohort.');
       return;
     }
 
     if (isTimetableLocked) {
-      if (
-        window.confirm(
-          `Are you sure you want to UNLOCK the timetable for ${yearStatus?.academicYearName || 'this year'}?\n\nThis will allow administrators to edit and delete periods.`
-        )
-      ) {
-        unfixYearMutation.mutate(academicYearId);
-      }
+      const ok = await confirmDialog({
+        title: `Unlock the timetable for ${yearStatus?.academicYearName || 'this year'}?`,
+        message: 'Periods can be changed and removed again.',
+        confirmLabel: 'Unlock',
+      });
+      if (ok) unfixYearMutation.mutate(academicYearId);
     } else {
-      if (
-        window.confirm(
-          `Do you want to FIX AND PUBLISH the timetable for Academic Year "${selectedClass?.academicYearName || yearStatus?.academicYearName || 'Current'}"?\n\nOnce fixed, scheduled periods are protected against accidental modifications.`
-        )
-      ) {
-        fixYearMutation.mutate(academicYearId);
-      }
+      const ok = await confirmDialog({
+        title: `Publish the timetable for ${selectedClass?.academicYearName || yearStatus?.academicYearName || 'this year'}?`,
+        message: 'Students and teachers will see it, and periods are locked until you unlock them.',
+        confirmLabel: 'Publish',
+      });
+      if (ok) fixYearMutation.mutate(academicYearId);
     }
   };
 
@@ -661,17 +659,19 @@ export const TimetablePage: React.FC = () => {
 
                           {!isTimetableLocked && !isStudent && (
                             <button
-                              onClick={() => {
-                                const confirmMsg =
+                              type="button"
+                              onClick={async () => {
+                                const title =
                                   viewMode === 'my-schedule'
                                     ? `Remove ${col.name} (${slot.subjectName} in ${slot.className})?`
-                                    : `Remove ${col.name} (${slot.subjectName}) for ${DAYS[dayIdx]}?`;
-                                if (window.confirm(confirmMsg)) {
+                                    : `Remove ${col.name} (${slot.subjectName}) on ${DAYS[dayIdx]}?`;
+                                if (await confirmDialog({ title, confirmLabel: 'Remove period', tone: 'danger' })) {
                                   deleteSlotMutation.mutate(slot.id);
                                 }
                               }}
-                              className="absolute right-1 top-1 hidden rounded p-1 text-rose-500 hover:bg-rose-100 group-hover:block transition"
-                              title="Remove Period"
+                              className="absolute right-1 top-1 rounded p-1 text-rose-500 hover:bg-rose-100 transition md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
+                              title="Remove period"
+                              aria-label={`Remove ${col.name} period (${slot.subjectName})`}
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>

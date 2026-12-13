@@ -5,7 +5,7 @@ import { examsApi } from '../../api/endpoints';
 import { useAuth } from '../../store/authContext';
 import { ClassStudentResult } from '../../types';
 import StatCard from '../../components/ui/StatCard';
-import { toast } from '../../utils/feedback';
+import { toast, confirmDialog } from '../../utils/feedback';
 import { getErrorMessage } from '../../utils/errorMessage';
 import {
   Award,
@@ -163,14 +163,13 @@ export const ResultsViewPage: React.FC = () => {
 
           {isAdmin && activeExam && !activeExam.isPublished && (
             <button
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Publish results for "${activeExam.name}"? This will officially release results to students and parents.`
-                  )
-                ) {
-                  publishMutation.mutate(activeExam.id);
-                }
+              onClick={async () => {
+                const ok = await confirmDialog({
+                  title: `Publish results for "${activeExam.name}"?`,
+                  message: 'Marks will be locked and students can see their results.',
+                  confirmLabel: 'Publish results',
+                });
+                if (ok) publishMutation.mutate(activeExam.id);
               }}
               disabled={publishMutation.isPending}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50 transition"

@@ -9,7 +9,7 @@ import { Pin, Plus, Trash2, Calendar, Filter, BookOpen, Award, ArrowLeft } from 
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
-import { toast } from '../../utils/feedback';
+import { toast, confirmDialog } from '../../utils/feedback';
 export const NoticesPage: React.FC = () => {
   const { user, hasRole } = useAuth();
   const isHod = hasRole('HOD');
@@ -219,10 +219,16 @@ export const NoticesPage: React.FC = () => {
                     </div>
                     {canDelete && (
                       <button
-                        onClick={() => {
-                          if (window.confirm('Are you sure you want to delete this notice?')) {
-                            deleteNoticeMutation.mutate(n.id);
-                          }
+                        type="button"
+                        aria-label={`Delete notice: ${n.title}`}
+                        onClick={async () => {
+                          const ok = await confirmDialog({
+                            title: 'Delete this notice?',
+                            message: n.title,
+                            confirmLabel: 'Delete notice',
+                            tone: 'danger',
+                          });
+                          if (ok) deleteNoticeMutation.mutate(n.id);
                         }}
                         className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
                         title="Delete notice"

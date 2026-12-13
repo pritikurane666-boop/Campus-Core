@@ -10,7 +10,7 @@ import { Search, Download, Eye, EyeOff, Trash2, Plus, Edit, KeyRound, Copy, Chec
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
-import { toast } from '../../utils/feedback';
+import { toast, confirmDialog } from '../../utils/feedback';
 export const StudentsListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -220,11 +220,22 @@ export const StudentsListPage: React.FC = () => {
     onSuccess: () => {
       invalidateAllStudentCaches();
       setSelectedStudent(null);
+      toast.success('Student deleted.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
     },
   });
+
+  const confirmDeleteStudent = async (id: string, name: string) => {
+    const ok = await confirmDialog({
+      title: `Delete ${name}?`,
+      message: 'Their student record and login are removed, and they disappear from class lists. This cannot be undone.',
+      confirmLabel: 'Delete student',
+      tone: 'danger',
+    });
+    if (ok) deleteMutation.mutate(id);
+  };
 
   const resetAddForm = () => {
     setNewFirstName('');
@@ -386,13 +397,11 @@ export const StudentsListPage: React.FC = () => {
                 Reset Pass
               </button>
               <button
-                onClick={() => {
-                  if (window.confirm(`Are you sure you want to deactivate student ${row.fullName}?`)) {
-                    deleteMutation.mutate(row.id);
-                  }
-                }}
+                type="button"
+                aria-label={`Delete ${row.fullName}`}
+                onClick={() => confirmDeleteStudent(row.id, row.fullName)}
                 className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                title="Deactivate Student"
+                title="Delete student"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -642,13 +651,10 @@ export const StudentsListPage: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm(`Are you sure you want to deactivate student ${student.fullName}?`)) {
-                                deleteMutation.mutate(student.id);
-                              }
-                            }}
+                            aria-label={`Delete ${student.fullName}`}
+                            onClick={() => confirmDeleteStudent(student.id, student.fullName)}
                             className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                            title="Deactivate Student"
+                            title="Delete student"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

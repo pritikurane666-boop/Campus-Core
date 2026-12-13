@@ -10,7 +10,7 @@ import { Plus, BookOpen, Mail, Phone, Award, Calendar, Trash2, X, KeyRound, Copy
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
-import { toast } from '../../utils/feedback';
+import { toast, confirmDialog } from '../../utils/feedback';
 export const TeachersListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -121,9 +121,11 @@ export const TeachersListPage: React.FC = () => {
   });
 
   const handleDeallocate = (allocationId: string, className: string, subjectName: string, teacherId?: string) => {
-    if (window.confirm(`Are you sure you want to deallocate ${className} (${subjectName})?`)) {
-      deallocateMutation.mutate({ allocationId, teacherId });
-    }
+    void confirmDialog({
+      title: `Remove ${subjectName} in ${className} from this teacher?`,
+      confirmLabel: 'Remove',
+      tone: 'danger',
+    }).then((ok) => ok && deallocateMutation.mutate({ allocationId, teacherId }));
   };
 
   const createTeacherMutation = useMutation({
@@ -198,7 +200,7 @@ export const TeachersListPage: React.FC = () => {
     mutationFn: (id: string) => teachersApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['teachers-list'] });
-      toast.success('Faculty member successfully deactivated/removed.');
+      toast.success('Teacher removed.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -292,17 +294,18 @@ export const TeachersListPage: React.FC = () => {
                       <button
                         type="button"
                         disabled={deleteTeacherMutation.isPending}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `Are you sure you want to deactivate and remove ${t.fullName}? All associated classroom allocations and timetable periods will also be cleared.`
-                            )
-                          ) {
-                            deleteTeacherMutation.mutate(t.id);
-                          }
+                        aria-label={`Remove ${t.fullName}`}
+                        onClick={async () => {
+                          const ok = await confirmDialog({
+                            title: `Remove ${t.fullName}?`,
+                            message: 'Their class and subject assignments and timetable periods are removed too.',
+                            confirmLabel: 'Remove teacher',
+                            tone: 'danger',
+                          });
+                          if (ok) deleteTeacherMutation.mutate(t.id);
                         }}
                         className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition"
-                        title="Deactivate / Remove Faculty"
+                        title="Remove teacher"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
