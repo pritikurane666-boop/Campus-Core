@@ -70,7 +70,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       show: isHod || isTeacher,
     },
     {
-      title: 'Timetable Grid',
+      title: 'Timetable',
       path: '/timetable',
       icon: Calendar,
       show: isHod || isTeacher || isStudent,
@@ -106,7 +106,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       show: isHod,
     },
     {
-      title: 'System Audit Logs',
+      title: 'Activity Log',
       path: '/admin/audit-logs',
       icon: History,
       show: isHod,
