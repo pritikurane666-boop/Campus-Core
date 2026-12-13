@@ -42,6 +42,7 @@ public class CreateStudentRequestValidator : AbstractValidator<CreateStudentRequ
         RuleFor(x => x.Email).NotEmpty().EmailAddress();
         RuleFor(x => x.RollNumber).NotEmpty();
         RuleFor(x => x.ClassRoomId).NotEmpty();
+        RuleFor(x => x.DateOfBirth).Must(d => d.Date <= DateTime.UtcNow.Date).WithMessage("Date of birth cannot be in the future.");
     }
 }
 
@@ -74,6 +75,36 @@ public class CreateExamRequestValidator : AbstractValidator<CreateExamRequest>
         RuleFor(x => x.AcademicYearId).NotEmpty();
         RuleFor(x => x.EndDate).GreaterThanOrEqualTo(x => x.StartDate);
         RuleFor(x => x.Subjects).NotEmpty();
+        RuleForEach(x => x.Subjects).ChildRules(sub =>
+        {
+            sub.RuleFor(s => s.MaxMarks).GreaterThanOrEqualTo(0).WithMessage("Maximum marks cannot be negative.");
+            sub.RuleFor(s => s.PassMarks).GreaterThanOrEqualTo(0).WithMessage("Pass marks cannot be negative.");
+            sub.RuleFor(s => s.PassMarks)
+                .Must((s, pass) => pass <= (s.MaxMarks > 0 ? s.MaxMarks : 100))
+                .WithMessage("Pass marks cannot be more than the maximum marks.");
+        });
+    }
+}
+
+public class CreateClassRoomRequestValidator : AbstractValidator<CreateClassRoomRequest>
+{
+    public CreateClassRoomRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("Enter the class name.");
+        RuleFor(x => x.Section).NotEmpty().WithMessage("Enter the section.");
+        RuleFor(x => x.Capacity).GreaterThan(0).WithMessage("Capacity must be greater than zero.");
+        RuleFor(x => x.AcademicYearId).NotEmpty().WithMessage("Choose a valid academic year.");
+    }
+}
+
+public class UpdateClassRoomRequestValidator : AbstractValidator<UpdateClassRoomRequest>
+{
+    public UpdateClassRoomRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("Enter the class name.");
+        RuleFor(x => x.Section).NotEmpty().WithMessage("Enter the section.");
+        RuleFor(x => x.Capacity).GreaterThan(0).WithMessage("Capacity must be greater than zero.");
+        RuleFor(x => x.AcademicYearId).NotEmpty().WithMessage("Choose a valid academic year.");
     }
 }
 
@@ -151,6 +182,7 @@ public class UpdateStudentRequestValidator : AbstractValidator<UpdateStudentRequ
         RuleFor(x => x.LastName).NotEmpty().MaximumLength(50);
         RuleFor(x => x.RollNumber).NotEmpty();
         RuleFor(x => x.ClassRoomId).NotEmpty();
+        RuleFor(x => x.DateOfBirth).Must(d => d.Date <= DateTime.UtcNow.Date).WithMessage("Date of birth cannot be in the future.");
     }
 }
 

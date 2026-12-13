@@ -213,6 +213,9 @@ public class ExamsController : ControllerBase
     [Authorize(Roles = "HOD")]
     public async Task<ActionResult<ExamDto>> Create([FromBody] CreateExamRequest request)
     {
+        var marksError = SubjectMarksError(request.Subjects);
+        if (marksError != null) return BadRequest(new { message = marksError });
+
         var classroom = await _db.Classes.FindAsync(request.ClassRoomId);
         if (classroom == null)
         {
@@ -266,11 +269,12 @@ public class ExamsController : ControllerBase
         {
             foreach (var sub in request.Subjects)
             {
+                var maxMarks = EffectiveMaxMarks(sub.MaxMarks);
                 exam.ExamSubjects.Add(new ExamSubject
                 {
                     SubjectId = sub.SubjectId,
-                    MaxMarks = sub.MaxMarks > 0 ? sub.MaxMarks : 100,
-                    PassMarks = sub.PassMarks > 0 ? sub.PassMarks : 35,
+                    MaxMarks = maxMarks,
+                    PassMarks = sub.PassMarks > 0 ? sub.PassMarks : Math.Min(35, maxMarks),
                     ExamDate = sub.ExamDate != default ? DateTime.SpecifyKind(sub.ExamDate, DateTimeKind.Utc) : exam.StartDate
                 });
             }
@@ -321,7 +325,7 @@ public class ExamsController : ControllerBase
 
         await _auditLogService.LogAsync("CreateExam", "Exam", exam.Id.ToString(), null, request);
 
-        return CreatedAtAction(nameof(GetExam), new { id = exam.Id }, new ExamDto { Id = exam.Id, Name = exam.Name });
+        return CreatedAtAction(nameof(GetExam), new { id = exam.Id }, await LoadExamDtoAsync(exam.Id));
     }
 
     [HttpPut("{id}")]
@@ -336,6 +340,9 @@ public class ExamsController : ControllerBase
 
         if (exam == null) return NotFound(new { message = "Exam not found." });
         if (exam.IsLocked) return BadRequest(new { message = "Cannot modify a locked examination." });
+
+        var marksError = SubjectMarksError(request.Subjects);
+        if (marksError != null) return BadRequest(new { message = marksError });
 
         ExamType resolvedType = exam.Type;
         if (request.Type.HasValue)
@@ -375,7 +382,65 @@ public class ExamsController : ControllerBase
         await _db.SaveChangesAsync();
         await _auditLogService.LogAsync("UpdateExam", "Exam", exam.Id.ToString(), null, request);
 
-        return Ok(new ExamDto { Id = exam.Id, Name = exam.Name });
+        return Ok(await LoadExamDtoAsync(exam.Id));
+    }
+
+    /// <summary>A missing or zero maximum means the usual 100.</summary>
+    private static decimal EffectiveMaxMarks(decimal maxMarks) => maxMarks > 0 ? maxMarks : 100;
+
+    /// <summary>
+    /// Pass marks must be between 0 and the subject's maximum marks; maximum marks cannot be negative.
+    /// Returns an error message, or null when every subject is fine.
+    /// </summary>
+    public static string? SubjectMarksError(IEnumerable<AddExamSubjectRequest>? subjects)
+    {
+        if (subjects == null) return null;
+        foreach (var sub in subjects)
+        {
+            if (sub.MaxMarks < 0) return "Maximum marks cannot be negative.";
+            if (sub.PassMarks < 0) return "Pass marks cannot be negative.";
+            var max = EffectiveMaxMarks(sub.MaxMarks);
+            if (sub.PassMarks > max) return $"Pass marks ({sub.PassMarks:0.##}) cannot be more than the maximum marks ({max:0.##}).";
+        }
+        return null;
+    }
+
+    /// <summary>The saved exam as GetExam shows it (type, class, year, dates, subjects).</summary>
+    private async Task<ExamDto> LoadExamDtoAsync(Guid id)
+    {
+        var e = await _db.Exams
+            .Include(x => x.AcademicYear)
+            .Include(x => x.ClassRoom)
+            .Include(x => x.ExamSubjects).ThenInclude(es => es.Subject)
+            .AsNoTracking()
+            .FirstAsync(x => x.Id == id);
+
+        return new ExamDto
+        {
+            Id = e.Id,
+            Name = e.Name,
+            Type = e.Type,
+            AcademicYearId = e.AcademicYearId,
+            AcademicYearName = e.AcademicYear?.Name ?? "",
+            ClassRoomId = e.ClassRoomId,
+            ClassName = e.ClassRoom?.FullName ?? "",
+            StartDate = e.StartDate,
+            EndDate = e.EndDate,
+            IsPublished = e.IsPublished,
+            IsLocked = e.IsLocked,
+            PublishedAt = e.PublishedAt,
+            Subjects = e.ExamSubjects.Where(es => !es.IsDeleted).Select(es => new ExamSubjectDto
+            {
+                Id = es.Id,
+                ExamId = es.ExamId,
+                SubjectId = es.SubjectId,
+                SubjectName = es.Subject?.Name ?? "Subject",
+                SubjectCode = es.Subject?.Code ?? "",
+                MaxMarks = es.MaxMarks,
+                PassMarks = es.PassMarks,
+                ExamDate = es.ExamDate
+            }).OrderBy(es => es.ExamDate).ToList()
+        };
     }
 
     [HttpDelete("{id}")]
