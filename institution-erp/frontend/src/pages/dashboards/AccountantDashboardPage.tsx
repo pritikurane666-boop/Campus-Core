@@ -9,6 +9,7 @@ import { IndianRupee, AlertCircle, Download, CreditCard } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { toast } from '../../utils/feedback';
+import { formatINR } from '../../utils/format';
 export const AccountantDashboardPage: React.FC = () => {
   const { data, isLoading, error } = useQuery({
     queryKey: ['accountant-dashboard'],
@@ -119,21 +120,21 @@ export const AccountantDashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Today's Collection"
-          value={`₹${(data.collectionToday || 0).toLocaleString()}`}
+          value={`${formatINR((data.collectionToday || 0))}`}
           icon={IndianRupee}
           color="emerald"
           description="Cash, card & online inflow today"
         />
         <StatCard
           title="Month Total Collection"
-          value={`₹${(data.collectionThisMonth || 0).toLocaleString()}`}
+          value={`${formatINR((data.collectionThisMonth || 0))}`}
           icon={CreditCard}
           color="indigo"
           description="Cumulative month collections"
         />
         <StatCard
           title="Total Pending Dues"
-          value={`₹${(data.totalPendingDues || 0).toLocaleString()}`}
+          value={`${formatINR((data.totalPendingDues || 0))}`}
           icon={AlertCircle}
           color="amber"
           description="All uncollected student fees"
@@ -217,7 +218,7 @@ export const AccountantDashboardPage: React.FC = () => {
                     <td className="px-4 py-3 font-medium text-slate-800">{p.studentName}</td>
                     <td className="px-4 py-3 text-slate-600">{p.feeHeadName}</td>
                     <td className="px-4 py-3 font-semibold text-emerald-700">
-                      ₹{p.amount.toLocaleString()}
+                      {formatINR(p.amount)}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">
                       <span className="rounded bg-slate-100 px-2 py-0.5 font-medium">{p.mode}</span>

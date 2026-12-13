@@ -8,7 +8,7 @@ import { Skeleton } from '../../components/common/Skeleton';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { toast, confirmDialog } from '../../utils/feedback';
-import { sortClasses, classOptionLabel } from '../../utils/format';
+import { sortClasses, classOptionLabel, plural, formatINR } from '../../utils/format';
 import {
   Search,
   CreditCard,
@@ -63,6 +63,8 @@ export const FeeManagementPage: React.FC = () => {
     created: string[];
     skipped: { class: string; reason: string }[];
     studentFeesAssigned: number;
+    studentsBilled?: number;
+    feeRowsChanged?: number;
   } | null>(null);
   const [selectedYearId, setSelectedYearId] = useState<string>('');
   const [selectedFrequency, setSelectedFrequency] = useState<string>('Yearly');
@@ -129,7 +131,7 @@ export const FeeManagementPage: React.FC = () => {
       const firstPaymentId = res.payments?.[0]?.id || '';
       const receiptNo = res.receiptNumber || 'REC';
       setLastPaymentResult({ id: firstPaymentId, receiptNumber: receiptNo });
-      toast.success(`Fee payment recorded successfully! Official receipt #${receiptNo} generated. Click 'Download QuestPDF Receipt' to save.`);
+      toast.success(`Payment recorded. Receipt #${receiptNo} is ready; tap Download receipt to save it.`);
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -469,7 +471,7 @@ export const FeeManagementPage: React.FC = () => {
             )}
           </div>
           <p className="text-sm text-slate-500">
-            Accept counter payments, configure standard fee structures, issue QuestPDF receipts & monitor dues
+            Collect payments, set up fee plans, download receipts and see who still owes fees
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -513,7 +515,7 @@ export const FeeManagementPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
           >
             <Download className="h-4 w-4" />
-            Download QuestPDF Receipt
+            Download receipt
           </button>
         </div>
       )}
@@ -607,16 +609,16 @@ export const FeeManagementPage: React.FC = () => {
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
                       <span className="text-slate-600">
-                        Total Scheduled: <strong className="text-slate-900">₹{totalAssignedFees}</strong>
+                        Total Scheduled: <strong className="text-slate-900">{formatINR(totalAssignedFees)}</strong>
                       </span>
                       <span className="text-slate-300">•</span>
                       <span className="text-slate-600">
-                        Total Paid: <strong className="text-emerald-700">₹{totalPaidFees}</strong>
+                        Total Paid: <strong className="text-emerald-700">{formatINR(totalPaidFees)}</strong>
                       </span>
                       <span className="text-slate-300">•</span>
                       <span className="text-slate-600">
                         Remaining Pending Due:{' '}
-                        <strong className="text-rose-700 font-extrabold">₹{totalPendingBalance}</strong>
+                        <strong className="text-rose-700 font-extrabold">{formatINR(totalPendingBalance)}</strong>
                       </span>
                     </div>
                   </div>
@@ -627,7 +629,7 @@ export const FeeManagementPage: React.FC = () => {
                       className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition shrink-0"
                     >
                       <CreditCard className="h-3.5 w-3.5" />
-                      Collect All Remaining Fees (₹{totalPendingBalance})
+                      Collect All Remaining Fees ({formatINR(totalPendingBalance)})
                     </button>
                   )}
                 </div>
@@ -666,11 +668,11 @@ export const FeeManagementPage: React.FC = () => {
                           </span>
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
-                          Due Date: {new Date(sf.dueDate).toLocaleDateString()} • Net Due: ₹{sf.totalPayable}
+                          Due Date: {new Date(sf.dueDate).toLocaleDateString()} • Net Due: {formatINR(sf.totalPayable)}
                         </p>
                         <p className="text-xs text-slate-500">
-                          Paid: <span className="font-semibold text-emerald-700">₹{sf.paidAmount}</span> | Remaining Due:{' '}
-                          <span className="font-semibold text-rose-700">₹{sf.balanceAmount}</span>
+                          Paid: <span className="font-semibold text-emerald-700">{formatINR(sf.paidAmount)}</span> | Remaining Due:{' '}
+                          <span className="font-semibold text-rose-700">{formatINR(sf.balanceAmount)}</span>
                         </p>
                       </div>
 
@@ -736,8 +738,8 @@ export const FeeManagementPage: React.FC = () => {
             </div>
             <p className="mt-1 text-[11px] text-indigo-700">
               {isAdmin
-                ? 'As an Administrator, you can edit fee heads and amounts below. Zero payments are currently marked in the DB.'
-                : 'Current fee schedule is in read-only mode for non-administrative roles.'}
+                ? 'You can change fee items and amounts below.'
+                : 'Only the HOD can change fee plans.'}
             </p>
           </div>
 
@@ -749,19 +751,20 @@ export const FeeManagementPage: React.FC = () => {
                     <div>
                       <h3 className="text-sm font-bold text-slate-900">{fs.name}</h3>
                       <p className="text-xs font-semibold text-indigo-700">{fs.className}</p>
+                      {fs.academicYearName && <p className="text-[11px] text-slate-500">Academic year {fs.academicYearName}</p>}
                     </div>
                     <span className="rounded bg-slate-200/70 px-2 py-0.5 text-[10px] font-bold text-slate-700">
                       {fs.frequency}
                     </span>
                   </div>
 
-                  <p className="mt-2 text-sm font-extrabold text-slate-800">Total: ₹{fs.totalAmount}</p>
+                  <p className="mt-2 text-sm font-extrabold text-slate-800">Total: {formatINR(fs.totalAmount)}</p>
 
                   <div className="mt-3 divide-y divide-slate-100 rounded-lg bg-white p-2.5 text-xs">
                     {fs.items?.map((item) => (
                       <div key={item.id} className="flex justify-between py-1 text-slate-600">
                         <span>{item.feeHeadName}</span>
-                        <span className="font-semibold text-slate-800">₹{item.amount}</span>
+                        <span className="font-semibold text-slate-800">{formatINR(item.amount)}</span>
                       </div>
                     ))}
                   </div>
@@ -814,7 +817,7 @@ export const FeeManagementPage: React.FC = () => {
                 Student: <strong className="text-slate-800">{selectedStudent?.fullName}</strong> (Roll: {selectedStudent?.rollNumber})
               </p>
               <p className="mt-0.5 text-slate-600">
-                Total Remaining Balance across all heads: <strong className="text-rose-700">₹{totalPendingBalance}</strong>
+                Total Remaining Balance across all heads: <strong className="text-rose-700">{formatINR(totalPendingBalance)}</strong>
               </p>
             </div>
 
@@ -827,7 +830,7 @@ export const FeeManagementPage: React.FC = () => {
                     Primary Fee
                   </span>
                 </div>
-                <span className="text-xs font-bold text-rose-600">Due: ₹{selectedFee.balanceAmount}</span>
+                <span className="text-xs font-bold text-rose-600">Due: {formatINR(selectedFee.balanceAmount)}</span>
               </div>
               <div className="relative">
                 <span className="absolute left-3 top-2 text-xs font-bold text-slate-400">₹</span>
@@ -904,7 +907,7 @@ export const FeeManagementPage: React.FC = () => {
                         <div>
                           <p className="text-xs font-bold text-slate-800">{addFee.feeHeadName}</p>
                           <p className="text-[10px] text-rose-600 font-semibold">
-                            Pending Due: ₹{addFee.balanceAmount}
+                            Pending Due: {formatINR(addFee.balanceAmount)}
                           </p>
                         </div>
                       </label>
@@ -1007,12 +1010,12 @@ export const FeeManagementPage: React.FC = () => {
               <div>
                 <p className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider">Total Collection Amount</p>
                 <p className="text-xs text-slate-300">
-                  {selectedFee?.feeHeadName}: ₹{payAmount}
-                  {totalAdditionalAmount > 0 && ` + Remaining Dues: ₹${totalAdditionalAmount}`}
+                  {selectedFee?.feeHeadName}: {formatINR(payAmount)}
+                  {totalAdditionalAmount > 0 && ` + Remaining Dues: ${formatINR(totalAdditionalAmount)}`}
                 </p>
               </div>
               <span className="text-xl font-black text-emerald-400">
-                ₹{grandTotalPayAmount.toLocaleString()}
+                {formatINR(grandTotalPayAmount)}
               </span>
             </div>
 
@@ -1071,7 +1074,7 @@ export const FeeManagementPage: React.FC = () => {
               >
                 {recordBulkPaymentMutation.isPending
                   ? 'Processing Payments...'
-                  : `Confirm & Collect ₹${grandTotalPayAmount.toLocaleString()}`}
+                  : `Confirm & Collect ${formatINR(grandTotalPayAmount)}`}
               </button>
             </div>
           </form>
@@ -1098,9 +1101,9 @@ export const FeeManagementPage: React.FC = () => {
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">Target Classroom *</label>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700">Class *</label>
                 <select
                   value={selectedClassId}
                   onChange={(e) => setSelectedClassId(e.target.value)}
@@ -1109,7 +1112,7 @@ export const FeeManagementPage: React.FC = () => {
                   {editingStructureId ? (
                     <option value="" disabled>Choose a class</option>
                   ) : (
-                    <option value={ALL_CLASSES}>All Institutional Classes</option>
+                    <option value={ALL_CLASSES}>All classes</option>
                   )}
                   {classList?.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -1154,7 +1157,7 @@ export const FeeManagementPage: React.FC = () => {
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-800">Fee Head Components & Due Dates</span>
                 <span className="text-xs font-extrabold text-indigo-700">
-                  Total: ₹{totalCalculatedAmount.toLocaleString()}
+                  Total: {formatINR(totalCalculatedAmount)}
                 </span>
               </div>
 
@@ -1295,7 +1298,8 @@ export const FeeManagementPage: React.FC = () => {
                 Created for {allClassesSummary.created.length}{' '}
                 {allClassesSummary.created.length === 1 ? 'class' : 'classes'}
                 {allClassesSummary.created.length > 0 &&
-                  ` (${allClassesSummary.studentFeesAssigned} student fee ${allClassesSummary.studentFeesAssigned === 1 ? 'entry' : 'entries'} billed)`}
+                  allClassesSummary.studentsBilled != null &&
+                  ` (${plural(allClassesSummary.studentsBilled, 'student')} billed)`}
               </p>
               {allClassesSummary.created.length > 0 ? (
                 <ul className="mt-1 list-disc pl-5 text-slate-700">

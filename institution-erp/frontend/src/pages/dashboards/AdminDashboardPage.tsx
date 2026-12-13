@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { formatINR, plural } from '../../utils/format';
 export const AdminDashboardPage: React.FC = () => {
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['admin-dashboard'],
@@ -153,14 +154,14 @@ export const AdminDashboardPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              HOD Executive Dashboard
+              HOD Dashboard
             </h1>
             <span className="inline-flex items-center rounded-full bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
               HOD
             </span>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Real-time institutional oversight, academic indicators & financial governance
+            Students, teachers, fees and attendance at a glance
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -191,33 +192,33 @@ export const AdminDashboardPage: React.FC = () => {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          title="Active Students"
+          title="Students on roll"
           value={data.totalStudents}
           icon={GraduationCap}
-          trend={{ value: `${data.totalClasses} Active Classes`, isPositive: true }}
-          description="Total enrolled student body"
+          trend={{ value: plural(data.totalClasses, 'class', 'classes'), isPositive: true }}
+          description="Everyone on the student list"
         />
         <StatCard
-          title="Faculty Teachers"
+          title="Teachers on roll"
           value={data.totalTeachers}
           icon={Users}
           color="emerald"
-          description="Teaching staff across all depts"
+          description="Everyone on the teacher list, including those on leave"
         />
         <StatCard
-          title="Month Fee Collection"
-          value={`₹${(data.monthlyFeeCollected || 0).toLocaleString()}`}
+          title="Fees collected this month"
+          value={formatINR(data.monthlyFeeCollected || 0)}
           icon={IndianRupee}
           color="amber"
-          trend={{ value: `₹${(data.totalPendingFees || 0).toLocaleString()} pending`, isPositive: false }}
-          description="Inflow this calendar month"
+          trend={{ value: `${formatINR(data.totalPendingFees || 0)} still due`, isPositive: false }}
+          description="Payments received since the 1st"
         />
         <StatCard
-          title="Today's Attendance"
+          title="Today's attendance"
           value={`${(data.todayAttendancePercentage || 0).toFixed(1)}%`}
           icon={CalendarCheck}
           color={data.todayAttendancePercentage < 75 ? 'rose' : 'cyan'}
-          description="Students reported today"
+          description="Students present in classes marked today"
         />
       </div>
 
