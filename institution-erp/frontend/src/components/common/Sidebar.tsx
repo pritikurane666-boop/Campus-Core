@@ -14,7 +14,6 @@ import {
   Bell,
   ShieldCheck,
   History,
-  Cloud,
   HeartHandshake,
   ExternalLink,
   X,
@@ -110,12 +109,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       title: 'System Audit Logs',
       path: '/admin/audit-logs',
       icon: History,
-      show: isHod,
-    },
-    {
-      title: 'Supabase Cloud',
-      path: '/admin/supabase',
-      icon: Cloud,
       show: isHod,
     },
   ];

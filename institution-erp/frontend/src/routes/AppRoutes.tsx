@@ -34,7 +34,6 @@ import { FeeDefaultersPage } from '../pages/fees/FeeDefaultersPage';
 import { NoticesPage } from '../pages/notices/NoticesPage';
 import { UsersPage } from '../pages/admin/UsersPage';
 import { AuditLogsPage } from '../pages/admin/AuditLogsPage';
-import { SupabaseManagementPage } from '../pages/admin/SupabaseManagementPage';
 
 // Smart Dashboard Dispatcher
 const RoleDashboardDispatcher: React.FC = () => {
@@ -112,8 +111,6 @@ export const AppRoutes: React.FC = () => {
         <Route path="/fees/defaulters" element={<HodOnly><FeeDefaultersPage /></HodOnly>} />
         <Route path="/admin/users" element={<HodOnly><UsersPage /></HodOnly>} />
         <Route path="/admin/audit-logs" element={<HodOnly><AuditLogsPage /></HodOnly>} />
-        <Route path="/admin/supabase" element={<HodOnly><SupabaseManagementPage /></HodOnly>} />
-        <Route path="/supabase" element={<HodOnly><SupabaseManagementPage /></HodOnly>} />
 
         {/* Staff Operations (HOD & Teachers) */}
         <Route path="/classes" element={<StaffOnly><ClassesPage /></StaffOnly>} />
