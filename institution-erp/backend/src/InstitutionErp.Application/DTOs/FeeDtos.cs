@@ -44,6 +44,27 @@ public record CreateFeeStructureRequest(
     List<CreateFeeStructureItemRequest> Items
 );
 
+/// <summary>The same fee plan for every class ("All Institutional Classes").</summary>
+public record CreateFeeStructureForAllClassesRequest(
+    string Name,
+    Guid AcademicYearId,
+    FeeFrequency Frequency,
+    List<CreateFeeStructureItemRequest> Items
+);
+
+public class SkippedClassDto
+{
+    public string Class { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+}
+
+public class AllClassesFeePlanResultDto
+{
+    public List<string> Created { get; set; } = new();
+    public List<SkippedClassDto> Skipped { get; set; } = new();
+    public int StudentFeesAssigned { get; set; }
+}
+
 public class StudentFeeDto
 {
     public Guid Id { get; set; }

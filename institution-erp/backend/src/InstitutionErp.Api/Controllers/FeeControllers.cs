@@ -63,6 +63,32 @@ public class FeeStructuresController : ControllerBase
         return Ok(list);
     }
 
+    private const string PlanExistsMessage = "This class already has a fee plan for that academic year. Edit that plan instead of adding another.";
+
+    private static FeeStructure NewPlan(CreateFeeStructureRequest request, Guid yearId)
+    {
+        var fs = new FeeStructure
+        {
+            Name = request.Name.Trim(),
+            AcademicYearId = yearId,
+            ClassRoomId = request.ClassRoomId,
+            Frequency = request.Frequency,
+            TotalAmount = request.Items.Sum(i => i.Amount)
+        };
+
+        foreach (var it in request.Items)
+        {
+            fs.Items.Add(new FeeStructureItem
+            {
+                FeeHeadId = it.FeeHeadId,
+                Amount = it.Amount,
+                DueDate = DateTime.SpecifyKind(it.DueDate, DateTimeKind.Utc)
+            });
+        }
+
+        return fs;
+    }
+
     /// <summary>Checks a plan request. Returns an error message, or null when it is valid.</summary>
     private async Task<(string? Error, Guid YearId)> ValidatePlanAsync(CreateFeeStructureRequest request, Guid? editingId)
     {
@@ -87,7 +113,7 @@ public class FeeStructuresController : ControllerBase
 
         var clash = await _db.FeeStructures.AnyAsync(f =>
             f.ClassRoomId == request.ClassRoomId && f.AcademicYearId == yearId && f.Name != FeeAssignment.AdHocPlanName && (editingId == null || f.Id != editingId));
-        if (clash) return ("This class already has a fee plan for that academic year. Edit that plan instead of adding another.", Guid.Empty);
+        if (clash) return (PlanExistsMessage, Guid.Empty);
 
         return (null, yearId);
     }
@@ -99,25 +125,7 @@ public class FeeStructuresController : ControllerBase
         var (error, yearId) = await ValidatePlanAsync(request, null);
         if (error != null) return BadRequest(new { message = error });
 
-        var fs = new FeeStructure
-        {
-            Name = request.Name.Trim(),
-            AcademicYearId = yearId,
-            ClassRoomId = request.ClassRoomId,
-            Frequency = request.Frequency,
-            TotalAmount = request.Items.Sum(i => i.Amount)
-        };
-
-        foreach (var it in request.Items)
-        {
-            fs.Items.Add(new FeeStructureItem
-            {
-                FeeHeadId = it.FeeHeadId,
-                Amount = it.Amount,
-                DueDate = DateTime.SpecifyKind(it.DueDate, DateTimeKind.Utc)
-            });
-        }
-
+        var fs = NewPlan(request, yearId);
         _db.FeeStructures.Add(fs);
         await _db.SaveChangesAsync();
 
@@ -125,6 +133,53 @@ public class FeeStructuresController : ControllerBase
         await _auditLogService.LogAsync("CreateFeeStructure", "FeeStructure", fs.Id.ToString(), null, new { request.Name, request.ClassRoomId, assigned });
 
         return Ok(new FeeStructureDto { Id = fs.Id, Name = fs.Name, ClassRoomId = fs.ClassRoomId, AcademicYearId = fs.AcademicYearId, TotalAmount = fs.TotalAmount });
+    }
+
+    /// <summary>
+    /// Creates the same fee plan for every class and bills their students. A class that already has a
+    /// plan for that academic year is skipped (never overwritten) and reported back.
+    /// </summary>
+    [HttpPost("all-classes")]
+    [Authorize(Roles = "HOD")]
+    public async Task<ActionResult<AllClassesFeePlanResultDto>> CreateForAllClasses([FromBody] CreateFeeStructureForAllClassesRequest request)
+    {
+        var classes = await _db.Classes.OrderBy(c => c.Name).ThenBy(c => c.Section).ToListAsync();
+        if (classes.Count == 0) return BadRequest(new { message = "There are no classes yet. Add a class first." });
+
+        var result = new AllClassesFeePlanResultDto();
+        var created = new List<FeeStructure>();
+
+        foreach (var cls in classes)
+        {
+            var perClass = new CreateFeeStructureRequest(request.Name, request.AcademicYearId, cls.Id, request.Frequency, request.Items);
+            var (error, yearId) = await ValidatePlanAsync(perClass, null);
+            if (error == PlanExistsMessage)
+            {
+                result.Skipped.Add(new SkippedClassDto { Class = cls.FullName, Reason = "Already has a fee plan for this academic year." });
+                continue;
+            }
+            // Anything else is wrong with the plan itself, so it would fail for every class.
+            if (error != null) return BadRequest(new { message = error });
+
+            var fs = NewPlan(perClass, yearId);
+            _db.FeeStructures.Add(fs);
+            created.Add(fs);
+            result.Created.Add(cls.FullName);
+        }
+
+        if (created.Count > 0)
+        {
+            await _db.SaveChangesAsync();
+            foreach (var fs in created)
+            {
+                result.StudentFeesAssigned += await FeeAssignment.SyncClassAsync(_db, fs.ClassRoomId);
+            }
+        }
+
+        await _auditLogService.LogAsync("CreateFeeStructureForAllClasses", "FeeStructure", null, null,
+            new { request.Name, request.AcademicYearId, created = result.Created, skipped = result.Skipped.Select(x => x.Class), result.StudentFeesAssigned });
+
+        return Ok(result);
     }
 
     [HttpPut("{id}")]

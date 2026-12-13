@@ -283,6 +283,10 @@ export const examsApi = {
 export const feesApi = {
   getStructures: (classId?: string) => apiClient.get<T.FeeStructure[]>('/fee-structures', { params: { classId } }).then(r => r.data),
   createStructure: (data: any) => apiClient.post<T.FeeStructure>('/fee-structures', data).then(r => r.data),
+  /** Same plan for every class; classes that already have a plan for that year are skipped. */
+  createStructureForAllClasses: (data: any) =>
+    apiClient.post<{ created: string[]; skipped: { class: string; reason: string }[]; studentFeesAssigned: number }>(
+      '/fee-structures/all-classes', data).then(r => r.data),
   updateStructure: (id: string, data: any) => apiClient.put<T.FeeStructure>(`/fee-structures/${id}`, data).then(r => r.data),
   deleteStructure: (id: string) => apiClient.delete(`/fee-structures/${id}`).then(r => r.data),
   getHeads: () => apiClient.get<T.FeeHead[]>('/fee-heads').then(r => r.data),

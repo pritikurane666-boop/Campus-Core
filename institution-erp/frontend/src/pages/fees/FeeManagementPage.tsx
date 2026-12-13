@@ -20,6 +20,9 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
+/** Class dropdown value meaning "create this new plan for every class". */
+const ALL_CLASSES = '__all__';
+
 export const FeeManagementPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
@@ -53,6 +56,12 @@ export const FeeManagementPage: React.FC = () => {
   const [editingStructureId, setEditingStructureId] = useState<string | null>(null);
   const [structureName, setStructureName] = useState('Standard Institutional Fee Structure');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
+  // Result of "All Institutional Classes": which classes got the plan and which were skipped.
+  const [allClassesSummary, setAllClassesSummary] = useState<{
+    created: string[];
+    skipped: { class: string; reason: string }[];
+    studentFeesAssigned: number;
+  } | null>(null);
   const [selectedYearId, setSelectedYearId] = useState<string>('');
   const [selectedFrequency, setSelectedFrequency] = useState<string>('Yearly');
   const [structureItems, setStructureItems] = useState<
@@ -139,6 +148,23 @@ export const FeeManagementPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
       setIsStructureModalOpen(false);
       alert('Fee structure configured and saved successfully!');
+    },
+    onError: (err: any) => {
+      alert(getErrorMessage(err));
+    },
+  });
+
+  // Same new plan for every class (classes that already have one for that year are skipped)
+  const saveForAllClassesMutation = useMutation({
+    mutationFn: (payload: any) => feesApi.createStructureForAllClasses(payload),
+    onSuccess: (result) => {
+      refetchStructures();
+      queryClient.invalidateQueries({ queryKey: ['fee-structures'] });
+      queryClient.invalidateQueries({ queryKey: ['student-fees'] });
+      queryClient.invalidateQueries({ queryKey: ['accountant-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+      setIsStructureModalOpen(false);
+      setAllClassesSummary(result);
     },
     onError: (err: any) => {
       alert(getErrorMessage(err));
@@ -283,6 +309,23 @@ export const FeeManagementPage: React.FC = () => {
     }
     if (!selectedClassId) {
       alert('Choose the class this fee plan is for.');
+      return;
+    }
+
+    if (selectedClassId === ALL_CLASSES && !editingStructureId) {
+      if (!window.confirm('Create this fee plan for every class? Classes that already have a plan for this academic year are skipped.')) {
+        return;
+      }
+      saveForAllClassesMutation.mutate({
+        name: structureName.trim(),
+        academicYearId: selectedYearId || currentYearId(),
+        frequency: selectedFrequency,
+        items: structureItems.map((it) => ({
+          feeHeadId: it.feeHeadId,
+          amount: Number(it.amount),
+          dueDate: it.dueDate ? new Date(it.dueDate).toISOString() : new Date().toISOString(),
+        })),
+      });
       return;
     }
 
@@ -1053,7 +1096,11 @@ export const FeeManagementPage: React.FC = () => {
                   onChange={(e) => setSelectedClassId(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 >
-                  <option value="">All Institutional Classes</option>
+                  {editingStructureId ? (
+                    <option value="" disabled>Choose a class</option>
+                  ) : (
+                    <option value={ALL_CLASSES}>All Institutional Classes</option>
+                  )}
                   {classList?.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.fullName}
@@ -1211,13 +1258,71 @@ export const FeeManagementPage: React.FC = () => {
               </button>
               <button
                 type="submit"
-                disabled={saveStructureMutation.isPending}
+                disabled={saveStructureMutation.isPending || saveForAllClassesMutation.isPending}
                 className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
-                {saveStructureMutation.isPending ? 'Saving...' : 'Save & Apply Fee Structure'}
+                {saveStructureMutation.isPending || saveForAllClassesMutation.isPending
+                  ? 'Saving...'
+                  : selectedClassId === ALL_CLASSES && !editingStructureId
+                  ? 'Create for All Classes'
+                  : 'Save & Apply Fee Structure'}
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Summary after creating a plan for all classes */}
+      {allClassesSummary && (
+        <Modal
+          isOpen={!!allClassesSummary}
+          onClose={() => setAllClassesSummary(null)}
+          title="Fee plan for all classes"
+        >
+          <div className="space-y-4 text-xs">
+            <div>
+              <p className="font-semibold text-emerald-700">
+                Created for {allClassesSummary.created.length}{' '}
+                {allClassesSummary.created.length === 1 ? 'class' : 'classes'}
+                {allClassesSummary.created.length > 0 &&
+                  ` (${allClassesSummary.studentFeesAssigned} student fee ${allClassesSummary.studentFeesAssigned === 1 ? 'entry' : 'entries'} billed)`}
+              </p>
+              {allClassesSummary.created.length > 0 ? (
+                <ul className="mt-1 list-disc pl-5 text-slate-700">
+                  {allClassesSummary.created.map((c) => (
+                    <li key={c}>{c}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-slate-500">No new plans were created.</p>
+              )}
+            </div>
+            {allClassesSummary.skipped.length > 0 && (
+              <div>
+                <p className="font-semibold text-amber-700">
+                  Skipped {allClassesSummary.skipped.length}{' '}
+                  {allClassesSummary.skipped.length === 1 ? 'class' : 'classes'} (left unchanged)
+                </p>
+                <ul className="mt-1 list-disc pl-5 text-slate-700">
+                  {allClassesSummary.skipped.map((s) => (
+                    <li key={s.class}>
+                      <span className="font-semibold">{s.class}</span>: {s.reason}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-slate-500">To change a skipped class, edit its existing plan.</p>
+              </div>
+            )}
+            <div className="flex justify-end border-t border-slate-200 pt-4">
+              <button
+                type="button"
+                onClick={() => setAllClassesSummary(null)}
+                className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                Done
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

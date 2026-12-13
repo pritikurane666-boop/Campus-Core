@@ -713,4 +713,57 @@ public class SchoolRulesTests
         // Removing a non-HOD role is still allowed.
         (await controller.UpdateRoles(me.Id, new UpdateUserRolesRequest(new List<string> { "HOD" }))).Should().BeOfType<OkObjectResult>();
     }
+
+    // ── Fee plan for all classes ────────────────────────────────────────────
+
+    private static CreateFeeStructureForAllClassesRequest PlanForAll(Campus c, params (FeeHead head, decimal amount)[] items) =>
+        new("Annual Fees", c.Year.Id, FeeFrequency.Yearly,
+            items.Select(i => new CreateFeeStructureItemRequest(i.head.Id, i.amount, DateTime.UtcNow.AddDays(30))).ToList());
+
+    [Fact]
+    public async Task APlanForAllClasses_CreatesOnePlanPerClass_AndBillsTheirStudents()
+    {
+        var c = NewCampus();
+        var a = AddStudent(c.Db, c.ClassA, "1");
+        var b = AddStudent(c.Db, c.ClassB, "2");
+
+        var result = await PlansController(c.Db).CreateForAllClasses(PlanForAll(c, (c.Tuition, 30000)));
+
+        var summary = (AllClassesFeePlanResultDto)((OkObjectResult)result.Result!).Value!;
+        summary.Created.Should().BeEquivalentTo(new[] { c.ClassA.FullName, c.ClassB.FullName });
+        summary.Skipped.Should().BeEmpty();
+        (await c.Db.FeeStructures.CountAsync()).Should().Be(2);
+        (await c.Db.StudentFees.SingleAsync(f => f.StudentId == a.Id)).BaseAmount.Should().Be(30000);
+        (await c.Db.StudentFees.SingleAsync(f => f.StudentId == b.Id)).BaseAmount.Should().Be(30000);
+    }
+
+    [Fact]
+    public async Task APlanForAllClasses_SkipsClassesThatAlreadyHaveAPlan_WithoutOverwriting()
+    {
+        var c = NewCampus();
+        var a = AddStudent(c.Db, c.ClassA, "1");
+        var b = AddStudent(c.Db, c.ClassB, "2");
+        await PlansController(c.Db).Create(Plan(c, c.ClassA.Id, (c.Tuition, 40000)));
+
+        var result = await PlansController(c.Db).CreateForAllClasses(PlanForAll(c, (c.Tuition, 30000)));
+
+        var summary = (AllClassesFeePlanResultDto)((OkObjectResult)result.Result!).Value!;
+        summary.Created.Should().Equal(c.ClassB.FullName);
+        summary.Skipped.Should().ContainSingle(s => s.Class == c.ClassA.FullName && s.Reason.Contains("Already has a fee plan"));
+        (await c.Db.StudentFees.SingleAsync(f => f.StudentId == a.Id)).BaseAmount.Should().Be(40000, "the existing plan is kept");
+        (await c.Db.StudentFees.SingleAsync(f => f.StudentId == b.Id)).BaseAmount.Should().Be(30000);
+        (await c.Db.FeeStructures.CountAsync()).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task APlanForAllClasses_WithABadPlan_CreatesNothing()
+    {
+        var c = NewCampus();
+
+        var result = await PlansController(c.Db).CreateForAllClasses(
+            new CreateFeeStructureForAllClassesRequest("Annual Fees", c.Year.Id, FeeFrequency.Yearly, new()));
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+        (await c.Db.FeeStructures.CountAsync()).Should().Be(0);
+    }
 }
