@@ -257,6 +257,25 @@ export interface AdmissionHistory {
   changedAt: string;
 }
 
+/** What the public status check returns: no internal id, contact details masked. */
+export interface AdmissionPublicStatus {
+  referenceNumber: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string;
+  gender: string;
+  bloodGroup?: string | null;
+  desiredClassName: string;
+  status: string;
+  reviewRemarks?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+  canUploadDocuments: boolean;
+  statusHistory: { id: string; fromStatus: string; toStatus: string; remarks?: string | null; changedBy?: string | null; changedAt: string }[];
+}
+
 export interface Admission {
   id: string;
   referenceNumber: string;
@@ -317,6 +336,8 @@ export type AttendanceStatusName = 'Present' | 'Absent' | 'Late' | 'Leave';
 export interface ClassAttendanceOverview {
   classRoomId: string;
   className: string;
+  academicYearId: string;
+  academicYearName: string;
   date: string;
   totalStudents: number;
   markedCount: number;
@@ -363,7 +384,8 @@ export interface StudentAttendanceSummary {
   absentDays: number;
   lateDays: number;
   leaveDays: number;
-  attendancePercentage: number;
+  /** null until any attendance has been recorded for the student */
+  attendancePercentage: number | null;
   isLowAttendance: boolean;
 }
 

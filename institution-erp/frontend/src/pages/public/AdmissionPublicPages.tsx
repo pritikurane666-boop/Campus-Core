@@ -41,9 +41,10 @@ export const ApplyAdmissionPage: React.FC = () => {
       return;
     }
 
-    const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
-    if (!isPdf) {
-      setError('Only PDF documents are accepted. Please select a valid .pdf file.');
+    const name = file.name.toLowerCase();
+    const allowed = ['.pdf', '.jpg', '.jpeg', '.png'].some((ext) => name.endsWith(ext));
+    if (!allowed) {
+      setError('Only PDF, JPG or PNG files are accepted.');
       return;
     }
 
@@ -83,17 +84,17 @@ export const ApplyAdmissionPage: React.FC = () => {
 
       const result = await admissionsApi.apply(payload);
 
-      // Upload documents if selected
-      if (files.idProof) {
+      // Upload documents. The date of birth (as typed, yyyy-MM-dd) shows the upload comes from the applicant.
+      const uploads: [File | undefined, string][] = [
+        [files.idProof, 'IdentityProof'],
+        [files.marksheet, 'PreviousMarksheet'],
+      ];
+      for (const [file, documentType] of uploads) {
+        if (!file) continue;
         const fd = new FormData();
-        fd.append('file', files.idProof);
-        fd.append('documentType', 'IdentityProof');
-        await admissionsApi.uploadDoc(result.id, fd);
-      }
-      if (files.marksheet) {
-        const fd = new FormData();
-        fd.append('file', files.marksheet);
-        fd.append('documentType', 'PreviousMarksheet');
+        fd.append('file', file);
+        fd.append('documentType', documentType);
+        fd.append('dateOfBirth', formData.dateOfBirth);
         await admissionsApi.uploadDoc(result.id, fd);
       }
 
@@ -363,7 +364,7 @@ export const ApplyAdmissionPage: React.FC = () => {
               4. Supporting Document Uploads *
             </h3>
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-300">
-              PDF only, up to 2 MB
+              PDF, JPG or PNG, up to 2 MB
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -373,11 +374,11 @@ export const ApplyAdmissionPage: React.FC = () => {
                 : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30'
             }`}>
               <Upload className="w-6 h-6 text-primary-500 mx-auto mb-2" />
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Identity / Birth Certificate (PDF) *</p>
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Identity / Birth Certificate (PDF, JPG or PNG) *</p>
               <p className="text-[11px] text-slate-400 mb-2">Government issued ID or birth cert</p>
               <input
                 type="file"
-                accept=".pdf,application/pdf"
+                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                 onChange={(e) => handleFileChange('idProof', e.target.files?.[0])}
                 className="text-xs text-slate-500 file:mr-2 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:bg-primary-50 file:text-primary-600 dark:file:bg-primary-900/40 dark:file:text-primary-300 file:font-semibold"
               />
@@ -400,11 +401,11 @@ export const ApplyAdmissionPage: React.FC = () => {
                 : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30'
             }`}>
               <Upload className="w-6 h-6 text-primary-500 mx-auto mb-2" />
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Previous School Marksheet (PDF) *</p>
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Previous School Marksheet (PDF, JPG or PNG) *</p>
               <p className="text-[11px] text-slate-400 mb-2">Official academic grade transcript</p>
               <input
                 type="file"
-                accept=".pdf,application/pdf"
+                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                 onChange={(e) => handleFileChange('marksheet', e.target.files?.[0])}
                 className="text-xs text-slate-500 file:mr-2 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:bg-primary-50 file:text-primary-600 dark:file:bg-primary-900/40 dark:file:text-primary-300 file:font-semibold"
               />

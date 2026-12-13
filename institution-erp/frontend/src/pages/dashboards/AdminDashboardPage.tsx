@@ -418,7 +418,7 @@ export const AdminDashboardPage: React.FC = () => {
                     </td>
                     <td className="px-3 py-2.5">
                       <span className="inline-flex items-center rounded-full bg-rose-100 dark:bg-rose-950 px-2 py-0.5 text-xs font-bold text-rose-700 dark:text-rose-300">
-                        {st.attendancePercentage.toFixed(1)}%
+                        {st.attendancePercentage == null ? '—' : `${st.attendancePercentage.toFixed(1)}%`}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right">

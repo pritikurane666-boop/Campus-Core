@@ -62,7 +62,9 @@ export const dashboardApi = {
 
 export const admissionsApi = {
   apply: (data: any) => apiClient.post<T.Admission>('/admissions/apply', data).then(r => r.data),
-  getStatus: (refNumber: string) => apiClient.get<T.Admission>(`/admissions/status/${refNumber}`).then(r => r.data),
+  /** Needs the applicant's date of birth (yyyy-MM-dd) or the email they applied with. */
+  getStatus: (refNumber: string, proof: { dateOfBirth?: string; email?: string }) =>
+    apiClient.get<T.AdmissionPublicStatus>(`/admissions/status/${encodeURIComponent(refNumber)}`, { params: proof }).then(r => r.data),
   getList: (params: { page?: number; pageSize?: number; search?: string; status?: string; classId?: string }) =>
     apiClient.get<T.PagedResult<T.Admission>>('/admissions', { params }).then(r => r.data),
   uploadDoc: (id: string, formData: FormData) =>
@@ -208,8 +210,9 @@ export const attendanceApi = {
     apiClient.get<T.ClassAttendanceSummary>(`/attendance/class/${classId}`, { params: { date } }).then(r => r.data),
   getStudentSummary: (studentId: string) =>
     apiClient.get<T.StudentAttendanceSummary>(`/attendance/student/${studentId}/summary`).then(r => r.data),
-  getOverview: (date: string) =>
-    apiClient.get<T.ClassAttendanceOverview[]>('/attendance/overview', { params: { date } }).then(r => r.data),
+  /** Classes of the current academic year unless another year is given. */
+  getOverview: (date: string, academicYearId?: string) =>
+    apiClient.get<T.ClassAttendanceOverview[]>('/attendance/overview', { params: { date, academicYearId } }).then(r => r.data),
   getLowAttendance: (classId?: string) =>
     apiClient.get<T.StudentAttendanceSummary[]>('/attendance/low-attendance', { params: { classId } }).then(r => r.data),
 };
