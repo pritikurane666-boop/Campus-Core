@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { noticesApi, academicApi } from '../../api/endpoints';
+import { noticesApi, academicApi, teachersApi } from '../../api/endpoints';
 
 import Modal from '../../components/ui/Modal';
 import { Skeleton } from '../../components/common/Skeleton';
@@ -10,7 +10,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { sortClasses, classOptionLabel } from '../../utils/format';
+import { noticeAudienceLabel, formatDate, sortClasses, classOptionLabel } from '../../utils/format';
 export const NoticesPage: React.FC = () => {
   const { user, hasRole } = useAuth();
   const isHod = hasRole('HOD');
@@ -71,6 +71,24 @@ export const NoticesPage: React.FC = () => {
       toast.error(getErrorMessage(err));
     },
   });
+
+  // "Posted by" holds the poster's email; show a name where we know it (you, or a class teacher).
+  const { data: teacherList } = useQuery({ queryKey: ['teachers-list'], queryFn: teachersApi.getList, enabled: isHod });
+  const posterName = (postedBy?: string | null) => {
+    if (!postedBy) return 'College office';
+    const key = postedBy.toLowerCase();
+    if (user?.email && user.email.toLowerCase() === key) return user.fullName ? `${user.fullName} (you)` : 'You';
+    const t = teacherList?.find((x) => x.email?.toLowerCase() === key);
+    if (t?.fullName) return t.fullName;
+    const c = classesRaw?.find((x) => x.classTeacherEmail?.toLowerCase() === key);
+    if (c?.classTeacherName) return c.classTeacherName;
+    return postedBy;
+  };
+
+  // Filter chips: the HOD sees every audience; others only the ones that actually occur in their notices.
+  const filterChips = isHod
+    ? ['', 'All', 'HOD', 'Teacher', 'Student', 'SpecificClass']
+    : ['', ...['All', 'HOD', 'Teacher', 'Student', 'SpecificClass'].filter((a) => notices?.some((n) => n.audience === a))];
 
   const filteredNotices = notices?.filter((n) => {
     if (!audienceFilter) return true;
@@ -151,7 +169,7 @@ export const NoticesPage: React.FC = () => {
         <Filter className="h-4 w-4 text-slate-400" />
         <span className="text-xs font-semibold text-slate-600">Show:</span>
         <div className="flex gap-1.5 flex-wrap">
-          {['', 'All', 'HOD', 'Teacher', 'Student', 'SpecificClass'].map((aud) => (
+          {filterChips.map((aud) => (
             <button
               key={aud}
               type="button"
@@ -219,7 +237,7 @@ export const NoticesPage: React.FC = () => {
                         </span>
                       ) : (
                         <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                          Audience: {n.audience}
+                          For: {noticeAudienceLabel(n)}
                         </span>
                       )}
                     </div>
@@ -249,8 +267,8 @@ export const NoticesPage: React.FC = () => {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-400">
-                  <span>Posted by: <strong className="text-slate-600">{n.postedBy || 'Campus Admin'}</strong></span>
-                  <span>{new Date(n.createdAt).toLocaleDateString()}</span>
+                  <span>Posted by: <strong className="text-slate-600 break-all">{posterName(n.postedBy)}</strong></span>
+                  <span>{formatDate(n.createdAt)}</span>
                 </div>
               </div>
             );

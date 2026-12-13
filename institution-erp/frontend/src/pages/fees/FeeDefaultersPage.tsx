@@ -6,7 +6,7 @@ import { Download, ArrowLeft } from 'lucide-react';
 import { Skeleton } from '../../components/common/Skeleton';
 
 import { toast } from '../../utils/feedback';
-import { sortClasses, classOptionLabel, formatINR } from '../../utils/format';
+import { formatDate, sortClasses, classOptionLabel, formatINR } from '../../utils/format';
 export const FeeDefaultersPage: React.FC = () => {
   const [selectedClassId, setSelectedClassId] = useState('');
   const [isExporting, setIsExporting] = useState(false);
@@ -131,7 +131,7 @@ export const FeeDefaultersPage: React.FC = () => {
                     <p className="text-[11px] text-slate-500">{d.guardianPhone || 'N/A'}</p>
                   </td>
                   <td className="px-4 py-3 text-slate-500">
-                    {new Date(d.earliestDueDate).toLocaleDateString()}
+                    {formatDate(d.earliestDueDate)}
                   </td>
                   <td className="px-4 py-3">
                     <span className="rounded bg-rose-100 px-2 py-0.5 font-bold text-rose-800">

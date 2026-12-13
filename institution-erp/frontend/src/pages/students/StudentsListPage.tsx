@@ -11,7 +11,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { sortClasses, classOptionLabel } from '../../utils/format';
+import { formatDate, todayISO, sortByRoll, sortClasses, classOptionLabel } from '../../utils/format';
 export const StudentsListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -84,7 +84,7 @@ export const StudentsListPage: React.FC = () => {
   const [newBloodGroup, setNewBloodGroup] = useState('');
   const [newAddress, setNewAddress] = useState('');
   const [newClassId, setNewClassId] = useState('');
-  const [newAdmissionDate, setNewAdmissionDate] = useState(new Date().toISOString().slice(0, 10));
+  const [newAdmissionDate, setNewAdmissionDate] = useState(todayISO());
   const [newGuardianName, setNewGuardianName] = useState('');
   const [newGuardianPhone, setNewGuardianPhone] = useState('');
   const [newGuardianEmail, setNewGuardianEmail] = useState('');
@@ -121,6 +121,9 @@ export const StudentsListPage: React.FC = () => {
         classId: selectedClassId || undefined,
       }),
   });
+
+  // The API pages by roll number as text ("1, 10, 2"); show each page in natural order (1, 2, 10).
+  const pageStudents = useMemo(() => sortByRoll(data?.items), [data]);
 
   const invalidateAllStudentCaches = () => {
     queryClient.invalidateQueries({ queryKey: ['students-list'] });
@@ -319,7 +322,7 @@ export const StudentsListPage: React.FC = () => {
       header: 'Admission Date',
       accessor: (row: Student) => (
         <span className="text-xs text-slate-500">
-          {new Date(row.admissionDate).toLocaleDateString()}
+          {formatDate(row.admissionDate)}
         </span>
       ),
     },
@@ -522,7 +525,7 @@ export const StudentsListPage: React.FC = () => {
       {viewMode === 'table' ? (
         <DataTable
           columns={columns}
-          data={data?.items || []}
+          data={pageStudents}
           isLoading={isLoading}
           page={page}
           totalPages={data?.totalPages || 1}
@@ -539,7 +542,7 @@ export const StudentsListPage: React.FC = () => {
           ) : data?.items && data.items.length > 0 ? (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {data.items.map((student) => (
+                {pageStudents.map((student) => (
                   <div
                     key={student.id}
                     className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md transition"
@@ -579,7 +582,7 @@ export const StudentsListPage: React.FC = () => {
                         </div>
                         <div>
                           <span className="text-[11px] text-slate-400 block">Admission Date</span>
-                          <span className="font-medium text-slate-700">{new Date(student.admissionDate).toLocaleDateString()}</span>
+                          <span className="font-medium text-slate-700">{formatDate(student.admissionDate)}</span>
                         </div>
                       </div>
 
@@ -738,7 +741,7 @@ export const StudentsListPage: React.FC = () => {
               <div>
                 <span className="font-semibold text-slate-400">Date of Birth:</span>
                 <p className="font-medium text-slate-800">
-                  {new Date(selectedStudent.dateOfBirth).toLocaleDateString()}
+                  {formatDate(selectedStudent.dateOfBirth)}
                 </p>
               </div>
               <div>
@@ -926,7 +929,7 @@ export const StudentsListPage: React.FC = () => {
                   type="text"
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="+1 555-0199"
+                  placeholder="e.g. 98765 43210"
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -981,7 +984,7 @@ export const StudentsListPage: React.FC = () => {
                 <input
                   type="date"
                   value={newDob}
-                  max={new Date().toISOString().slice(0, 10)}
+                  max={todayISO()}
                   onChange={(e) => setNewDob(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 />
@@ -1049,7 +1052,7 @@ export const StudentsListPage: React.FC = () => {
                     type="text"
                     value={newGuardianPhone}
                     onChange={(e) => setNewGuardianPhone(e.target.value)}
-                    placeholder="+1 555-0299"
+                    placeholder="e.g. 98765 43210"
                     className="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
@@ -1164,7 +1167,7 @@ export const StudentsListPage: React.FC = () => {
                   type="text"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  placeholder="+1 555-0100"
+                  placeholder="e.g. 98765 43210"
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -1282,7 +1285,7 @@ export const StudentsListPage: React.FC = () => {
                     type="text"
                     value={editGuardianPhone}
                     onChange={(e) => setEditGuardianPhone(e.target.value)}
-                    placeholder="+1 555-0299"
+                    placeholder="e.g. 98765 43210"
                     className="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs focus:border-indigo-500 focus:outline-none bg-white"
                   />
                 </div>

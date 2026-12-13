@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bell, Check, CheckCheck } from 'lucide-react';
 import { notificationsApi } from '../../api/endpoints';
 
+import { formatDateTime } from '../../utils/format';
 export const NotificationDropdown: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const queryClient = useQueryClient();
@@ -105,7 +106,7 @@ export const NotificationDropdown: React.FC = () => {
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-2">{n.message}</p>
                     <span className="text-[10px] text-slate-400 mt-1 block">
-                      {new Date(n.createdAt).toLocaleDateString()} {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {formatDateTime(n.createdAt)}
                     </span>
                   </div>
                 ))

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { KeyRound, Info, Copy, Check, Eye, EyeOff, Printer, X, User, Mail, Hash } from 'lucide-react';
 
 export interface CredentialSlipData {
@@ -60,7 +61,8 @@ export const CredentialSlipModal: React.FC<CredentialSlipModalProps> = ({
     window.print();
   };
 
-  return (
+  // Portal to <body> so the overlay also covers the sticky header (see Modal).
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
       <div role="dialog" aria-modal="true" aria-label={data.title || 'Login details'} className="relative w-full max-w-lg max-h-[95vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden transform animate-scale-in">
         {/* Header */}
@@ -197,6 +199,7 @@ export const CredentialSlipModal: React.FC<CredentialSlipModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

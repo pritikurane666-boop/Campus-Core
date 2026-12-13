@@ -38,3 +38,100 @@ export const formatINR = (amount: number | string | null | undefined) => {
 /** "1 student", "3 students". */
 export const plural = (count: number, singular: string, pluralForm = `${singular}s`) =>
   `${count} ${count === 1 ? singular : pluralForm}`;
+
+/** Compares roll numbers naturally: "2" before "10", "R2-9" before "R2-50". Empty rolls go last. */
+export const compareRoll = (a?: string | number | null, b?: string | number | null) => {
+  const x = a == null ? '' : String(a).trim();
+  const y = b == null ? '' : String(b).trim();
+  if (!x || !y) return x ? -1 : y ? 1 : 0;
+  return collator.compare(x, y);
+};
+
+interface StudentLike {
+  rollNumber?: string | number | null;
+  fullName?: string | null;
+  studentName?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+}
+
+const studentName = (s: StudentLike) =>
+  s.fullName || s.studentName || [s.firstName, s.lastName].filter(Boolean).join(' ');
+
+/** Returns a new array of students ordered by roll number (natural), then by name. */
+export const sortByRoll = <T extends StudentLike>(students: readonly T[] | null | undefined): T[] =>
+  [...(students ?? [])].sort(
+    (a, b) => compareRoll(a.rollNumber, b.rollNumber) || naturalCompare(studentName(a), studentName(b))
+  );
+
+type DateInput = string | number | Date | null | undefined;
+
+const toDate = (value: DateInput): Date | null => {
+  if (value == null || value === '') return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  // A bare "YYYY-MM-DD" is a calendar date: read it as local midnight, not UTC.
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [y, m, d] = value.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+const dateFmt = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const timeFmt = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+
+/** "1:05 PM" style time (Indian locale writes am/pm in lower case; we keep one consistent style). */
+const fmtTime = (d: Date) => timeFmt.format(d).replace(/\s?(am|pm)$/i, (m) => ` ${m.trim().toUpperCase()}`);
+
+/** Indian date: "05/03/2026". Returns the fallback for empty or invalid values. */
+export const formatDate = (value: DateInput, fallback = '—') => {
+  const d = toDate(value);
+  return d ? dateFmt.format(d) : fallback;
+};
+
+/** Indian date and time: "05/03/2026, 1:05 PM". */
+export const formatDateTime = (value: DateInput, fallback = '—') => {
+  const d = toDate(value);
+  return d ? `${dateFmt.format(d)}, ${fmtTime(d)}` : fallback;
+};
+
+/**
+ * Time of day as "1:05 PM". Accepts a Date/ISO value or a bare "HH:mm" / "HH:mm:ss" (timetable slots).
+ */
+export const formatTime = (value: DateInput, fallback = '—') => {
+  if (typeof value === 'string') {
+    const m = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(value.trim());
+    if (m) {
+      const h = Number(m[1]);
+      const min = m[2];
+      return `${h % 12 === 0 ? 12 : h % 12}:${min} ${h < 12 ? 'AM' : 'PM'}`;
+    }
+  }
+  const d = toDate(value);
+  return d ? fmtTime(d) : fallback;
+};
+
+/** Today's date as "YYYY-MM-DD" in local time (for <input type="date"> min/max/value). */
+export const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Who a notice is for, in plain words: "Everyone", "Students", "Class: FY - A", … */
+export const noticeAudienceLabel = (n: { audience: string; targetClassName?: string | null }) => {
+  switch (n.audience) {
+    case 'All':
+      return 'Everyone';
+    case 'Student':
+      return 'Students';
+    case 'Teacher':
+      return 'Teachers';
+    case 'HOD':
+      return 'HOD';
+    case 'SpecificClass':
+      return n.targetClassName ? `Class: ${n.targetClassName}` : 'One class';
+    default:
+      return n.targetClassName ? `Class: ${n.targetClassName}` : n.audience;
+  }
+};
