@@ -106,6 +106,46 @@ const ipLabel = (ip?: string | null) => {
   return ['::1', '127.0.0.1', '::ffff:127.0.0.1'].includes(ip) ? 'This computer' : ip;
 };
 
+const parseJson = (text?: string | null): unknown => {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A readable name for the record, taken from the saved before/after values when they hold one
+ * (name, full name, title, email…). The API only sends the record's id, which means nothing to people.
+ */
+const recordName = (log: AuditLog): string => {
+  for (const raw of [log.newValuesJson, log.oldValuesJson]) {
+    const v = parseJson(raw);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+    const o = Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, val]) => [k.toLowerCase(), val]));
+    const str = (k: string) => (typeof o[k] === 'string' && (o[k] as string).trim() ? (o[k] as string).trim() : '');
+    const first = str('firstname');
+    const last = str('lastname');
+    const name =
+      str('fullname') ||
+      (first || last ? `${first} ${last}`.trim() : '') ||
+      str('name') ||
+      str('studentname') ||
+      str('teachername') ||
+      str('classname') ||
+      str('title') ||
+      str('email');
+    if (name) return name;
+  }
+  return '';
+};
+
+const prettyJson = (text: string) => {
+  const v = parseJson(text);
+  return v === null ? text : JSON.stringify(v, null, 2);
+};
+
 export const AuditLogsPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -171,8 +211,8 @@ export const AuditLogsPage: React.FC = () => {
         <span className="text-xs font-medium text-slate-700">
           <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-800">
             {entityLabel(row.entityName)}
-          </span>{' '}
-          {row.entityId && <span className="text-[11px] text-slate-400 font-mono">({row.entityId.slice(0, 8)}...)</span>}
+          </span>
+          {recordName(row) && <span className="ml-1 break-words">{recordName(row)}</span>}
         </span>
       ),
     },
@@ -182,6 +222,7 @@ export const AuditLogsPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setSelectedLog(row)}
+          aria-label={`View details: ${actionLabel(row.action)}, ${formatDateTime(row.createdAt)}`}
           className="inline-flex items-center gap-1 rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition-colors"
         >
           <Eye className="h-3 w-3" />
@@ -290,6 +331,7 @@ export const AuditLogsPage: React.FC = () => {
             <p className="text-sm font-semibold text-slate-900">{actionLabel(row.action)}</p>
             <p className="text-xs text-slate-600 break-all">
               {row.userEmail || 'System'} · {entityLabel(row.entityName)}
+              {recordName(row) ? `: ${recordName(row)}` : ''}
             </p>
             <p className="text-[11px] text-slate-400">{formatDateTime(row.createdAt)}</p>
           </button>
@@ -313,7 +355,8 @@ export const AuditLogsPage: React.FC = () => {
               <div>
                 <span className="text-slate-400">Record:</span>
                 <p className="font-semibold text-slate-800 break-all">
-                  {entityLabel(selectedLog.entityName)} {selectedLog.entityId && `(${selectedLog.entityId})`}
+                  {entityLabel(selectedLog.entityName)}
+                  {recordName(selectedLog) ? `: ${recordName(selectedLog)}` : ''}
                 </p>
               </div>
               <div>
@@ -330,13 +373,7 @@ export const AuditLogsPage: React.FC = () => {
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-rose-600">Before</h4>
                 <pre className="mt-1 max-h-48 overflow-y-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] text-rose-300">
-                  {(() => {
-                    try {
-                      return JSON.stringify(JSON.parse(selectedLog.oldValuesJson), null, 2);
-                    } catch {
-                      return selectedLog.oldValuesJson;
-                    }
-                  })()}
+                  {prettyJson(selectedLog.oldValuesJson)}
                 </pre>
               </div>
             )}
@@ -345,23 +382,19 @@ export const AuditLogsPage: React.FC = () => {
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-600">After</h4>
                 <pre className="mt-1 max-h-48 overflow-y-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] text-emerald-300">
-                  {(() => {
-                    try {
-                      return JSON.stringify(JSON.parse(selectedLog.newValuesJson), null, 2);
-                    } catch {
-                      return selectedLog.newValuesJson;
-                    }
-                  })()}
+                  {prettyJson(selectedLog.newValuesJson)}
                 </pre>
               </div>
             ) : (
-              <p className="text-xs italic text-slate-400">No details recorded for this event.</p>
+              !selectedLog.oldValuesJson && (
+                <p className="text-xs italic text-slate-400">No details recorded for this event.</p>
+              )
             )}
 
             <div className="flex justify-end pt-2">
               <button
                 onClick={() => setSelectedLog(null)}
-                className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
               >
                 Close
               </button>
