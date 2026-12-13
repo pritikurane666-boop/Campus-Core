@@ -11,7 +11,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { sortClasses, classOptionLabel } from '../../utils/format';
+import { todayISO, sortClasses, classOptionLabel } from '../../utils/format';
 export const TeachersListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -75,7 +75,7 @@ export const TeachersListPage: React.FC = () => {
   });
 
   // Fetch teacher attendance
-  const [attDate, setAttDate] = useState(new Date().toISOString().slice(0, 10));
+  const [attDate, setAttDate] = useState(todayISO());
   const { data: teacherAttendance, refetch: refetchAttendance } = useQuery({
     queryKey: ['teacher-attendance', attDate],
     queryFn: () => teachersApi.getAttendance(attDate),

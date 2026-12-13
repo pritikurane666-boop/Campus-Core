@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { naturalCompare, plural } from '../../utils/format';
+import { classOptionLabel, compareRoll, formatDate, plural, sortClasses } from '../../utils/format';
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock, Eye, GraduationCap, Users } from 'lucide-react';
-import { attendanceApi, teachersApi } from '../../api/endpoints';
+import { academicApi, attendanceApi, teachersApi } from '../../api/endpoints';
 import type { AttendanceStatusName, ClassAttendanceOverview } from '../../types';
 import { Skeleton } from '../../components/common/Skeleton';
 import { getErrorMessage } from '../../utils/errorMessage';
@@ -65,7 +65,7 @@ const Count: React.FC<{ label: string; value: number | string; tone: string }> =
 
 /* ── Students: every class for a date ───────────────────────────────────── */
 
-const ClassSheet: React.FC<{ cls: ClassAttendanceOverview; date: string; onBack: () => void }> = ({ cls, date, onBack }) => {
+const ClassSheet: React.FC<{ cls: ClassAttendanceOverview; label: string; date: string; onBack: () => void }> = ({ cls, label, date, onBack }) => {
   const { data, isLoading, error } = useQuery({
     queryKey: ['attendance-sheet', cls.classRoomId, date],
     queryFn: () => attendanceApi.getClass(cls.classRoomId, date),
@@ -84,9 +84,9 @@ const ClassSheet: React.FC<{ cls: ClassAttendanceOverview; date: string; onBack:
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">{cls.className}</h2>
+            <h2 className="text-lg font-bold text-slate-900">{label}</h2>
             <p className="text-xs text-slate-500">
-              {new Date(date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+              {new Date(date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' })}, {formatDate(date)}
               {cls.markedBy ? ` · Marked by ${cls.markedBy}` : ''}
             </p>
           </div>
@@ -117,13 +117,17 @@ const ClassSheet: React.FC<{ cls: ClassAttendanceOverview; date: string; onBack:
         </div>
       ) : (
         <>
-          {!data.isMarked && (
+          {!data.isMarked ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
               The teacher has not marked attendance for this class on this date yet.
             </div>
-          )}
+          ) : cls.markedCount < cls.totalStudents ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              Partly marked: {cls.markedCount} of {cls.totalStudents} students have attendance for this date.
+            </div>
+          ) : null}
           <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            {data.records.map((r) => {
+            {[...data.records].sort((a, b) => compareRoll(a.rollNumber, b.rollNumber)).map((r) => {
               const recorded = data.isMarked && r.id && r.id !== '00000000-0000-0000-0000-000000000000';
               return (
                 <li key={r.studentId} className="flex items-center gap-3 px-4 py-3">
@@ -151,13 +155,26 @@ const StudentsView: React.FC = () => {
     queryKey: ['attendance-overview', date],
     queryFn: () => attendanceApi.getOverview(date),
   });
+  // The overview has no department; the class list does, so labels read "FY - A · Computer Science".
+  const { data: classList } = useQuery({ queryKey: ['classes'], queryFn: academicApi.getClasses, staleTime: 60_000 });
+  const labelOf = (c: ClassAttendanceOverview) => {
+    const full = classList?.find((x) => x.id === c.classRoomId);
+    return full ? classOptionLabel(full) : c.className;
+  };
 
   if (openClass) {
-    return <ClassSheet cls={openClass} date={date} onBack={() => setOpenClass(null)} />;
+    return <ClassSheet cls={openClass} label={labelOf(openClass)} date={date} onBack={() => setOpenClass(null)} />;
   }
 
-  const markedCount = data?.filter((c) => c.isMarked).length ?? 0;
-  const sorted = [...(data ?? [])].sort((a, b) => naturalCompare(a.className, b.className));
+  // Order classes the same way as everywhere else (Class 1, 2, … 10, then section).
+  const ordered = sortClasses(
+    (data ?? []).map((c) => ({ ...c, name: classList?.find((x) => x.id === c.classRoomId)?.name ?? c.className, fullName: c.className }))
+  );
+  // Classes with no students have nothing to mark: list them apart and leave them out of the count.
+  const withStudents = ordered.filter((c) => c.totalStudents > 0);
+  const empty = ordered.filter((c) => c.totalStudents === 0);
+  const markedCount = withStudents.filter((c) => c.isMarked).length;
+  const sorted = withStudents;
 
   return (
     <div className="space-y-4">
@@ -165,7 +182,7 @@ const StudentsView: React.FC = () => {
         <DateField label="Date" value={date} onChange={setDate} max={todayIso()} />
         {data && (
           <p className="text-sm text-slate-600">
-            <strong className="text-slate-900">{markedCount}</strong> of <strong className="text-slate-900">{data.length}</strong> classes marked
+            <strong className="text-slate-900">{markedCount}</strong> of <strong className="text-slate-900">{withStudents.length}</strong> classes marked
           </p>
         )}
       </div>
@@ -181,21 +198,34 @@ const StudentsView: React.FC = () => {
       ) : !data || data.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 p-10 text-center text-sm text-slate-500">No classes yet.</div>
       ) : (
+        <>
+        {sorted.length === 0 && (
+          <div className="rounded-xl border border-dashed border-slate-200 p-10 text-center text-sm text-slate-500">
+            No class has students yet.
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {sorted.map((c) => (
+          {sorted.map((c) => {
+            const partly = c.isMarked && c.markedCount < c.totalStudents;
+            const stateText = !c.isMarked ? 'not marked' : partly ? `partly marked, ${c.markedCount} of ${c.totalStudents}` : 'marked';
+            return (
             <button
               key={c.classRoomId}
               type="button"
               onClick={() => setOpenClass(c)}
-              aria-label={`${c.className}: ${c.isMarked ? 'marked' : 'not marked'}. Open the class list.`}
+              aria-label={`${labelOf(c)}: ${stateText}. Open the class list.`}
               className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-indigo-300 hover:shadow-md focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-300"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-slate-900">{c.className}</p>
+                  <p className="truncate text-sm font-bold text-slate-900">{labelOf(c)}</p>
                   <p className="text-xs text-slate-500">{plural(c.totalStudents, 'student')}</p>
                 </div>
-                {c.isMarked ? (
+                {partly ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                    <Clock className="h-3 w-3" /> Partly marked ({c.markedCount} of {c.totalStudents})
+                  </span>
+                ) : c.isMarked ? (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
                     <CheckCircle2 className="h-3 w-3" /> Marked
                   </span>
@@ -215,7 +245,9 @@ const StudentsView: React.FC = () => {
 
               <div className="mt-3">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Present %</span>
+                  <span className="text-slate-500">
+                    {partly ? `Present (of ${plural(c.markedCount, 'student')} marked)` : 'Present'}
+                  </span>
                   <span className="font-bold text-slate-900">{c.isMarked ? `${c.presentPercentage}%` : '—'}</span>
                 </div>
                 <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
@@ -229,8 +261,23 @@ const StudentsView: React.FC = () => {
                 </p>
               </div>
             </button>
-          ))}
+            );
+          })}
         </div>
+        {empty.length > 0 && (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-white p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Classes with no students ({empty.length})</p>
+            <p className="mt-1 text-xs text-slate-500">Nothing to mark here. Add students to these classes first.</p>
+            <ul className="mt-2 flex flex-wrap gap-1.5">
+              {empty.map((c) => (
+                <li key={c.classRoomId} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  {labelOf(c)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        </>
       )}
     </div>
   );

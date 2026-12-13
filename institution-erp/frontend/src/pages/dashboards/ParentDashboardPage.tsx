@@ -38,7 +38,7 @@ import {
 import { useAuth } from '../../store/authContext';
 import { Student, StudentExamResult, TimetableEntry, Notice } from '../../types';
 
-import { sortClasses, formatINR } from '../../utils/format';
+import { formatDate, formatTime, sortClasses, formatINR } from '../../utils/format';
 export const ParentDashboardPage: React.FC = () => {
   const { hasRole } = useAuth();
   const queryClient = useQueryClient();
@@ -1435,7 +1435,7 @@ export const ParentDashboardPage: React.FC = () => {
                             {formatINR(fee.balanceAmount)}
                           </td>
                           <td className="px-4 py-3 text-center text-slate-500">
-                            {fee.dueDate ? new Date(fee.dueDate).toLocaleDateString() : 'N/A'}
+                            {fee.dueDate ? formatDate(fee.dueDate) : 'N/A'}
                           </td>
                           <td className="px-4 py-3 text-center">
                             <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
@@ -1494,7 +1494,7 @@ export const ParentDashboardPage: React.FC = () => {
                               {p.feeHeadName || f.feeHeadName}
                             </td>
                             <td className="px-4 py-3 text-slate-500">
-                              {new Date(p.paymentDate).toLocaleDateString()}
+                              {formatDate(p.paymentDate)}
                             </td>
                             <td className="px-4 py-3">
                               <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
@@ -1579,7 +1579,7 @@ export const ParentDashboardPage: React.FC = () => {
                         </span>
                         <span className="text-[11px] font-mono text-slate-500 flex items-center gap-1">
                           <Clock className="h-3 w-3 text-slate-400" />
-                          {t.startTime?.slice(0, 5)} - {t.endTime?.slice(0, 5)}
+                          {formatTime(t.startTime)} - {formatTime(t.endTime)}
                         </span>
                       </div>
 
@@ -1660,7 +1660,7 @@ export const ParentDashboardPage: React.FC = () => {
                         {n.audience === 'All' ? 'Campus-Wide Circular' : n.targetClassName || 'Class Notice'}
                       </span>
                       <span className="text-[10px] text-slate-400">
-                        {new Date(n.createdAt).toLocaleDateString()}
+                        {formatDate(n.createdAt)}
                       </span>
                     </div>
 
@@ -1918,7 +1918,7 @@ export const ParentDashboardPage: React.FC = () => {
 
               {/* Bottom Verification Note */}
               <div className="mt-8 text-center text-[10px] text-slate-400 border-t border-slate-100 pt-3">
-                This official grade sheet was verified and generated via the Institution ERP Portal on {new Date().toLocaleDateString()} at {new Date().toLocaleTimeString()}.
+                This official grade sheet was verified and generated via the Institution ERP Portal on {formatDate(new Date())} at {formatTime(new Date())}.
               </div>
             </div>
           </div>

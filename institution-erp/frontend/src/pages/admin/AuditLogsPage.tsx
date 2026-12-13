@@ -6,6 +6,7 @@ import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
 import { Eye, Search, Filter, RefreshCw } from 'lucide-react';
 
+import { formatDateTime, formatDate, formatTime } from '../../utils/format';
 // Every action the API records (see LogAsync calls in the backend), so each one can be filtered.
 const AUDIT_ACTIONS = [
   'Login', 'Logout', 'AccountLockout', 'ChangePassword', 'KeepPassword', 'ResetPassword',
@@ -130,10 +131,10 @@ export const AuditLogsPage: React.FC = () => {
       accessor: (row: AuditLog) => (
         <div>
           <span className="text-xs font-mono font-medium text-slate-700">
-            {new Date(row.createdAt).toLocaleDateString()}
+            {formatDate(row.createdAt)}
           </span>
           <p className="text-[10px] font-mono text-slate-400">
-            {new Date(row.createdAt).toLocaleTimeString()}
+            {formatTime(row.createdAt)}
           </p>
         </div>
       ),
@@ -290,7 +291,7 @@ export const AuditLogsPage: React.FC = () => {
             <p className="text-xs text-slate-600 break-all">
               {row.userEmail || 'System'} · {entityLabel(row.entityName)}
             </p>
-            <p className="text-[11px] text-slate-400">{new Date(row.createdAt).toLocaleString()}</p>
+            <p className="text-[11px] text-slate-400">{formatDateTime(row.createdAt)}</p>
           </button>
         )}
       />
@@ -317,7 +318,7 @@ export const AuditLogsPage: React.FC = () => {
               </div>
               <div>
                 <span className="text-slate-400">When:</span>
-                <p className="font-semibold text-slate-800">{new Date(selectedLog.createdAt).toLocaleString()}</p>
+                <p className="font-semibold text-slate-800">{formatDateTime(selectedLog.createdAt)}</p>
               </div>
               <div>
                 <span className="text-slate-400">From:</span>

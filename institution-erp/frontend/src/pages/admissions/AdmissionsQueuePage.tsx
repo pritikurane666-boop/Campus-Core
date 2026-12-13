@@ -10,6 +10,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast } from '../../utils/feedback';
+import { formatDate } from '../../utils/format';
 export const AdmissionsQueuePage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -172,7 +173,7 @@ export const AdmissionsQueuePage: React.FC = () => {
     {
       header: 'Submission Date',
       accessor: (row: Admission) => (
-        <span className="text-xs text-slate-500">{new Date(row.createdAt).toLocaleDateString()}</span>
+        <span className="text-xs text-slate-500">{formatDate(row.createdAt)}</span>
       ),
     },
     {
@@ -361,7 +362,7 @@ export const AdmissionsQueuePage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
                 <div>
                   <span className="text-slate-400">Date of Birth:</span>
-                  <p className="font-medium text-slate-800 dark:text-slate-200 mt-0.5">{new Date(selectedAdmission.dateOfBirth).toLocaleDateString()}</p>
+                  <p className="font-medium text-slate-800 dark:text-slate-200 mt-0.5">{formatDate(selectedAdmission.dateOfBirth)}</p>
                 </div>
                 <div>
                   <span className="text-slate-400">Gender:</span>

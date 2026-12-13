@@ -8,7 +8,7 @@ import { Skeleton } from '../../components/common/Skeleton';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { toast, confirmDialog } from '../../utils/feedback';
-import { sortClasses, classOptionLabel, plural, formatINR } from '../../utils/format';
+import { formatDate, sortClasses, classOptionLabel, formatINR, plural } from '../../utils/format';
 import {
   Search,
   CreditCard,
@@ -668,7 +668,7 @@ export const FeeManagementPage: React.FC = () => {
                           </span>
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
-                          Due Date: {new Date(sf.dueDate).toLocaleDateString()} • Net Due: {formatINR(sf.totalPayable)}
+                          Due Date: {formatDate(sf.dueDate)} • Net Due: {formatINR(sf.totalPayable)}
                         </p>
                         <p className="text-xs text-slate-500">
                           Paid: <span className="font-semibold text-emerald-700">{formatINR(sf.paidAmount)}</span> | Remaining Due:{' '}

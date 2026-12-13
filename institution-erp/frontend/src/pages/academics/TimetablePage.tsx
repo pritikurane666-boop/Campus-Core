@@ -10,7 +10,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { sortClasses, classOptionLabel } from '../../utils/format';
+import { formatDate, formatTime, sortClasses, classOptionLabel } from '../../utils/format';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export interface PeriodColumn {
@@ -77,10 +77,10 @@ export const INSTITUTIONAL_GRID_COLUMNS: PeriodColumn[] = [
 export const PERIOD_TIMINGS: Record<number, { start: string; end: string; display: string }> = {
   1: { start: '10:15', end: '11:15', display: '10:15 AM - 11:15 AM' },
   2: { start: '11:15', end: '12:15', display: '11:15 AM - 12:15 PM' },
-  3: { start: '13:00', end: '14:00', display: '01:00 PM - 02:00 PM' },
-  4: { start: '14:00', end: '15:00', display: '02:00 PM - 03:00 PM' },
-  5: { start: '15:15', end: '16:15', display: '03:15 PM - 04:15 PM' },
-  6: { start: '16:15', end: '17:15', display: '04:15 PM - 05:15 PM' },
+  3: { start: '13:00', end: '14:00', display: '1:00 PM - 2:00 PM' },
+  4: { start: '14:00', end: '15:00', display: '2:00 PM - 3:00 PM' },
+  5: { start: '15:15', end: '16:15', display: '3:15 PM - 4:15 PM' },
+  6: { start: '16:15', end: '17:15', display: '4:15 PM - 5:15 PM' },
 };
 
 export const TEACHING_PERIODS = [1, 2, 3, 4, 5, 6];
@@ -467,7 +467,7 @@ export const TimetablePage: React.FC = () => {
               </p>
               <p className="text-slate-600 mt-0.5">
                 Periods are locked so they can't be changed by mistake.
-                {yearStatus?.fixedAt && ` Locked on ${new Date(yearStatus.fixedAt).toLocaleDateString()} at ${new Date(yearStatus.fixedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`}
+                {yearStatus?.fixedAt && ` Locked on ${formatDate(yearStatus.fixedAt)} at ${formatTime(yearStatus.fixedAt)}.`}
               </p>
             </div>
           </div>
@@ -656,7 +656,7 @@ export const TimetablePage: React.FC = () => {
                           <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500">
                             <span className="flex items-center gap-0.5 font-mono font-medium text-indigo-600">
                               <Clock className="h-2.5 w-2.5" />
-                              {slot.startTime} - {slot.endTime}
+                              {formatTime(slot.startTime)} - {formatTime(slot.endTime)}
                             </span>
                             {slot.roomNumber && (
                               <span className="flex items-center gap-0.5 bg-white border border-slate-200 rounded px-1 py-0.5 font-medium">
@@ -790,7 +790,7 @@ export const TimetablePage: React.FC = () => {
             <div className="flex items-center justify-between font-bold mb-1">
               <span className="flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5 text-indigo-600" />
-                Slot Timing: {PERIOD_TIMINGS[periodNumber]?.display || `${startTime} - ${endTime}`}
+                Slot Timing: {PERIOD_TIMINGS[periodNumber]?.display || `${formatTime(startTime)} - ${formatTime(endTime)}`}
               </span>
               <span className="rounded bg-indigo-600 text-white px-2 py-0.5 text-[10px]">60 Minutes</span>
             </div>

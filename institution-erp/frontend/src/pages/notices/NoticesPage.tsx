@@ -10,7 +10,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { sortClasses, classOptionLabel } from '../../utils/format';
+import { formatDate, sortClasses, classOptionLabel } from '../../utils/format';
 export const NoticesPage: React.FC = () => {
   const { user, hasRole } = useAuth();
   const isHod = hasRole('HOD');
@@ -250,7 +250,7 @@ export const NoticesPage: React.FC = () => {
 
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-400">
                   <span>Posted by: <strong className="text-slate-600">{n.postedBy || 'Campus Admin'}</strong></span>
-                  <span>{new Date(n.createdAt).toLocaleDateString()}</span>
+                  <span>{formatDate(n.createdAt)}</span>
                 </div>
               </div>
             );

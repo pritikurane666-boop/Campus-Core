@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { formatTime } from '../../utils/format';
 export const TeacherDashboardPage: React.FC = () => {
   const { data, isLoading, error } = useQuery({
     queryKey: ['teacher-dashboard'],
@@ -232,7 +233,7 @@ export const TeacherDashboardPage: React.FC = () => {
                       <div className="mt-1 flex items-center gap-3 text-xs text-slate-500">
                         <span className="flex items-center gap-1">
                           <Clock className="h-3 w-3" />
-                          {slot.startTime} - {slot.endTime}
+                          {formatTime(slot.startTime)} - {formatTime(slot.endTime)}
                         </span>
                         {slot.roomNumber && (
                           <span className="flex items-center gap-1 font-semibold text-slate-700">

@@ -25,7 +25,7 @@ import { Exam, StudentExamResult } from '../../types';
 
 import { toast, confirmDialog } from '../../utils/feedback';
 import { getErrorMessage } from '../../utils/errorMessage';
-import { sortClasses, classOptionLabel } from '../../utils/format';
+import { formatDate, todayISO, sortClasses, classOptionLabel } from '../../utils/format';
 export const ExamsListPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { user, hasRole } = useAuth();
@@ -48,8 +48,8 @@ export const ExamsListPage: React.FC = () => {
   const [examName, setExamName] = useState('');
   const [examType, setExamType] = useState('MidTerm');
   const [formClassId, setFormClassId] = useState('');
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
-  const [endDate, setEndDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(todayISO());
+  const [endDate, setEndDate] = useState(todayISO());
 
   // 1. Fetch Student Profile (if student)
   const { data: myProfile } = useQuery({
@@ -289,7 +289,7 @@ export const ExamsListPage: React.FC = () => {
                         <div className="space-y-1.5 text-xs text-slate-600">
                           <div className="flex items-center gap-2">
                             <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                            <span>Schedule: {new Date(ex.startDate).toLocaleDateString()} - {new Date(ex.endDate).toLocaleDateString()}</span>
+                            <span>Schedule: {formatDate(ex.startDate)} - {formatDate(ex.endDate)}</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <BookOpen className="h-3.5 w-3.5 text-slate-400" />
@@ -682,8 +682,8 @@ export const ExamsListPage: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     <Calendar className="h-3.5 w-3.5 text-slate-400" />
                     <span>
-                      {new Date(ex.startDate).toLocaleDateString()} -{' '}
-                      {new Date(ex.endDate).toLocaleDateString()}
+                      {formatDate(ex.startDate)} -{' '}
+                      {formatDate(ex.endDate)}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">

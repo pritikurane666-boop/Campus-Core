@@ -22,6 +22,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 
+import { formatDate } from '../../utils/format';
 export const ResultsViewPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
@@ -208,8 +209,8 @@ export const ResultsViewPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
             <span className="flex items-center gap-1">
               <Calendar className="h-3.5 w-3.5 text-slate-400" />
-              {new Date(classReport.startDate).toLocaleDateString()} -{' '}
-              {new Date(classReport.endDate).toLocaleDateString()}
+              {formatDate(classReport.startDate)} -{' '}
+              {formatDate(classReport.endDate)}
             </span>
             <span className="font-semibold text-indigo-700">
               {classReport.className}

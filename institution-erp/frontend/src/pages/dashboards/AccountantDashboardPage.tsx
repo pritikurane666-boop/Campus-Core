@@ -9,7 +9,7 @@ import { IndianRupee, AlertCircle, Download, CreditCard } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { toast } from '../../utils/feedback';
-import { formatINR } from '../../utils/format';
+import { formatDate, formatINR } from '../../utils/format';
 export const AccountantDashboardPage: React.FC = () => {
   const { data, isLoading, error } = useQuery({
     queryKey: ['accountant-dashboard'],
@@ -224,7 +224,7 @@ export const AccountantDashboardPage: React.FC = () => {
                       <span className="rounded bg-slate-100 px-2 py-0.5 font-medium">{p.mode}</span>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500">
-                      {new Date(p.paymentDate).toLocaleDateString()}
+                      {formatDate(p.paymentDate)}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
