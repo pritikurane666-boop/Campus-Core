@@ -929,7 +929,7 @@ export const StudentsListPage: React.FC = () => {
                   type="text"
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="+1 555-0199"
+                  placeholder="e.g. 98765 43210"
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -1052,7 +1052,7 @@ export const StudentsListPage: React.FC = () => {
                     type="text"
                     value={newGuardianPhone}
                     onChange={(e) => setNewGuardianPhone(e.target.value)}
-                    placeholder="+1 555-0299"
+                    placeholder="e.g. 98765 43210"
                     className="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
@@ -1167,7 +1167,7 @@ export const StudentsListPage: React.FC = () => {
                   type="text"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  placeholder="+1 555-0100"
+                  placeholder="e.g. 98765 43210"
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -1285,7 +1285,7 @@ export const StudentsListPage: React.FC = () => {
                     type="text"
                     value={editGuardianPhone}
                     onChange={(e) => setEditGuardianPhone(e.target.value)}
-                    placeholder="+1 555-0299"
+                    placeholder="e.g. 98765 43210"
                     className="mt-1 w-full rounded-lg border border-slate-300 p-1.5 text-xs focus:border-indigo-500 focus:outline-none bg-white"
                   />
                 </div>

@@ -55,6 +55,7 @@ export const TeachersListPage: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [newQualification, setNewQualification] = useState('');
   const [newSpecialization, setNewSpecialization] = useState('');
+  const [newJoiningDate, setNewJoiningDate] = useState(todayISO());
 
   // Fetch teachers
   const { data: teachers, isLoading } = useQuery({
@@ -142,6 +143,7 @@ export const TeachersListPage: React.FC = () => {
       setNewPassword('');
       setNewQualification('');
       setNewSpecialization('');
+      setNewJoiningDate(todayISO());
       if (res.credentialSlip) {
         setCredentialModal({
           title: 'Teacher added: login details',
@@ -729,7 +731,7 @@ export const TeachersListPage: React.FC = () => {
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
-                placeholder="+1 555-0199"
+                placeholder="e.g. 98765 43210"
               />
             </div>
           </div>
@@ -755,6 +757,18 @@ export const TeachersListPage: React.FC = () => {
                 placeholder="e.g. Pure Mathematics"
               />
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="new-teacher-joining" className="block text-xs font-semibold text-slate-700">Joining date *</label>
+            <input
+              id="new-teacher-joining"
+              type="date"
+              value={newJoiningDate}
+              max={todayISO()}
+              onChange={(e) => setNewJoiningDate(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none sm:w-48"
+            />
           </div>
 
           <div>
@@ -792,7 +806,8 @@ export const TeachersListPage: React.FC = () => {
                   password: newPassword || undefined,
                   qualification: newQualification || 'B.Ed',
                   specialization: newSpecialization || 'General',
-                  joiningDate: new Date().toISOString(),
+                  // Calendar date at UTC midnight so it is stored as the day picked, whatever the time zone.
+                  joiningDate: `${newJoiningDate || todayISO()}T00:00:00Z`,
                 })
               }
               className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
