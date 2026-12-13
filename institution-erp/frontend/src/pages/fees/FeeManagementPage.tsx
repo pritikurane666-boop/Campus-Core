@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { feesApi, studentsApi, academicApi } from '../../api/endpoints';
@@ -8,7 +8,7 @@ import { Skeleton } from '../../components/common/Skeleton';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { toast, confirmDialog } from '../../utils/feedback';
-import { formatDate, sortByRoll, sortClasses, classOptionLabel, formatINR, plural } from '../../utils/format';
+import { formatDate, sortByRoll, sortClasses, classOptionLabel, formatINR, naturalCompare, plural } from '../../utils/format';
 import {
   Search,
   CreditCard,
@@ -20,6 +20,7 @@ import {
   Trash2,
   IndianRupee,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 
 /** Class dropdown value meaning "create this new plan for every class". */
@@ -117,6 +118,28 @@ export const FeeManagementPage: React.FC = () => {
   });
   const classList = useMemo(() => sortClasses(classListRaw), [classListRaw]);
 
+  /** "FY - A · Computer Science" for a class id or full name, falling back to the name given. */
+  const classLabel = (id?: string | null, name?: string | null) => {
+    const c = classList.find((x) => (id && x.id === id) || (name && x.fullName === name));
+    return c ? classOptionLabel(c) : name || '';
+  };
+  /** Position of a class in natural order (Class 1, 2, … 10), for sorting lists that only carry names. */
+  const classRank = (id?: string | null, name?: string | null) => {
+    const i = classList.findIndex((x) => (id && x.id === id) || (name && x.fullName === name));
+    return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  const byClass = (a: { id?: string; name: string }, b: { id?: string; name: string }) =>
+    classRank(a.id, a.name) - classRank(b.id, b.name) || naturalCompare(a.name, b.name);
+
+  // "Fees overdue" only stands out when someone actually owes fees.
+  const { data: defaultersAll } = useQuery({
+    queryKey: ['fee-defaulters', ''],
+    queryFn: () => feesApi.getDefaulters(undefined),
+  });
+  const overdueCount = defaultersAll?.length ?? 0;
+
+  const paymentBannerRef = useRef<HTMLDivElement | null>(null);
+
   const { data: yearsList } = useQuery({
     queryKey: ['academic-years-fee-dropdown'],
     queryFn: () => academicApi.getYears(),
@@ -138,7 +161,9 @@ export const FeeManagementPage: React.FC = () => {
       const firstPaymentId = res.payments?.[0]?.id || '';
       const receiptNo = res.receiptNumber || 'REC';
       setLastPaymentResult({ id: firstPaymentId, receiptNumber: receiptNo });
-      toast.success(`Payment recorded. Receipt #${receiptNo} is ready; tap Download receipt to save it.`);
+      queryClient.invalidateQueries({ queryKey: ['fee-defaulters'] });
+      // One message only: the banner at the top (with the Download receipt button). Bring it into view.
+      window.setTimeout(() => paymentBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -247,11 +272,9 @@ export const FeeManagementPage: React.FC = () => {
     setSelectedClassId(freeClass?.id ?? '');
     setSelectedYearId(currentYearId());
     setSelectedFrequency('Yearly');
-    setStructureItems(
-      (feeHeadsList || [])
-        .filter((h: any) => h.isMandatory)
-        .map((h: any) => ({ feeHeadId: h.id, feeHeadName: h.name, amount: 0, dueDate: defaultDueDate() }))
-    );
+    // Start empty: the HOD adds only the fee items this plan needs (not every head at ₹0).
+    setStructureItems([]);
+    setIsAddingNewHead(false);
     setIsStructureModalOpen(true);
   };
 
@@ -286,6 +309,21 @@ export const FeeManagementPage: React.FC = () => {
         dueDate: defaultDueDate(),
       },
     ]);
+  };
+
+  const addNewHead = () => {
+    const name = newHeadName.trim();
+    if (!name || createHeadMutation.isPending) return;
+    const existing = feeHeadsList?.find((h) => h.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      // Already a fee head: just add it to the plan instead of creating a duplicate.
+      handleAddItem(existing.id, existing.name);
+      setIsAddingNewHead(false);
+      setNewHeadName('');
+      setNewHeadDesc('');
+      return;
+    }
+    createHeadMutation.mutate({ name, description: newHeadDesc.trim() || null, isMandatory: true });
   };
 
   const handleRemoveItem = (index: number) => {
@@ -484,10 +522,14 @@ export const FeeManagementPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/fees/defaulters"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-sm font-semibold text-rose-700 shadow-sm hover:bg-rose-100"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold shadow-sm ${
+              overdueCount > 0
+                ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
           >
-            <AlertCircle className="h-4 w-4" />
-            Fees overdue
+            <AlertCircle className={`h-4 w-4 ${overdueCount > 0 ? '' : 'text-slate-400'}`} />
+            Fees overdue{defaultersAll ? ` (${overdueCount})` : ''}
           </Link>
 
           <div className="inline-flex rounded-lg border border-slate-300 bg-white p-1">
@@ -512,10 +554,10 @@ export const FeeManagementPage: React.FC = () => {
       </div>
 
       {lastPaymentResult && (
-        <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+        <div ref={paymentBannerRef} role="status" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            <span>Payment received! Official receipt #{lastPaymentResult.receiptNumber} generated.</span>
+            <span>Payment recorded. Receipt #{lastPaymentResult.receiptNumber} is ready.</span>
           </div>
           <button
             onClick={() => handleDownloadReceipt(lastPaymentResult.id, lastPaymentResult.receiptNumber || 'Receipt')}
@@ -589,7 +631,7 @@ export const FeeManagementPage: React.FC = () => {
                     ))
                   ) : (
                     <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
-                      Search and select a student above to inspect fee ledger.
+                      No students yet. Once students are added, search for one by name or roll number.
                     </div>
                   )}
                 </div>
@@ -745,19 +787,27 @@ export const FeeManagementPage: React.FC = () => {
             </div>
             <p className="mt-1 text-[11px] text-indigo-700">
               {isAdmin
-                ? 'You can change fee items and amounts below.'
+                ? 'Use Edit on a plan to change its fee items and amounts.'
                 : 'Only the HOD can change fee plans.'}
             </p>
           </div>
 
+          {feeStructures && feeStructures.length === 0 && (
+            <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-xs text-slate-500">
+              No fee plans yet.
+              {isAdmin ? ' Tap Configure New Structure to create the first one.' : ' The HOD sets them up.'}
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {feeStructures?.map((fs) => (
+            {[...(feeStructures ?? [])]
+              .sort((a, b) => byClass({ id: a.classRoomId, name: a.className }, { id: b.classRoomId, name: b.className }) || naturalCompare(a.name, b.name))
+              .map((fs) => (
               <div key={fs.id} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-4 shadow-sm">
                 <div>
                   <div className="flex items-start justify-between">
                     <div>
                       <h3 className="text-sm font-bold text-slate-900">{fs.name}</h3>
-                      <p className="text-xs font-semibold text-indigo-700">{fs.className}</p>
+                      <p className="text-xs font-semibold text-indigo-700">{classLabel(fs.classRoomId, fs.className)}</p>
                       {fs.academicYearName && <p className="text-[11px] text-slate-500">Academic year {fs.academicYearName}</p>}
                     </div>
                     <span className="rounded bg-slate-200/70 px-2 py-0.5 text-[10px] font-bold text-slate-700">
@@ -781,6 +831,7 @@ export const FeeManagementPage: React.FC = () => {
                   <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
                     <button
                       onClick={() => handleOpenEditStructure(fs)}
+                      aria-label={`Edit fee plan ${fs.name} for ${classLabel(fs.classRoomId, fs.className)}`}
                       className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >
                       <Edit2 className="h-3 w-3 text-slate-500" />
@@ -789,9 +840,11 @@ export const FeeManagementPage: React.FC = () => {
                     {fs.id && (
                       <button
                         type="button"
+                        aria-label={`Delete fee plan ${fs.name} for ${classLabel(fs.classRoomId, fs.className)}`}
                         onClick={async () => {
                           const ok = await confirmDialog({
-                            title: `Delete the fee plan "${fs.name}"?`,
+                            title: `Delete the fee plan "${fs.name}" for ${classLabel(fs.classRoomId, fs.className)}?`,
+                            message: fs.academicYearName ? `Academic year ${fs.academicYearName}.` : undefined,
                             confirmLabel: 'Delete plan',
                             tone: 'danger',
                           });
@@ -1169,6 +1222,11 @@ export const FeeManagementPage: React.FC = () => {
               </div>
 
               <div className="space-y-2 pt-1">
+                {structureItems.length === 0 && (
+                  <p className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-center text-xs text-slate-500">
+                    No fee items yet. Add fee item: tap a fee head below (e.g. Tuition Fee), or create a new one.
+                  </p>
+                )}
                 {structureItems.map((item, idx) => (
                   <div key={idx} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
                     <div className="w-1/3">
@@ -1192,8 +1250,8 @@ export const FeeManagementPage: React.FC = () => {
                         className="w-full rounded border border-slate-300 py-1 px-2 text-xs text-slate-700 focus:border-indigo-500 focus:outline-none"
                       />
                     </div>
-                    {structureItems.length > 1 && (
-                      <button aria-label="Remove fee component"
+                    {(
+                      <button aria-label={`Remove ${item.feeHeadName}`}
                         type="button"
                         onClick={() => handleRemoveItem(idx)}
                         className="rounded p-1 text-slate-400 hover:text-rose-600"
@@ -1208,7 +1266,7 @@ export const FeeManagementPage: React.FC = () => {
 
               {/* Add Available Heads */}
               <div className="flex flex-wrap items-center gap-2 pt-2">
-                <span className="text-[11px] font-semibold text-slate-500">Add fee head:</span>
+                <span className="text-[11px] font-semibold text-slate-500">Add fee item:</span>
                 {feeHeadsList
                   ?.filter((h) => !structureItems.some((it) => it.feeHeadId === h.id || it.feeHeadName.toLowerCase() === h.name.toLowerCase()))
                   .map((h) => (
@@ -1228,8 +1286,8 @@ export const FeeManagementPage: React.FC = () => {
                   onClick={() => setIsAddingNewHead(!isAddingNewHead)}
                   className="inline-flex items-center gap-1 rounded border border-dashed border-indigo-400 px-2 py-0.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50"
                 >
-                  <Plus className="h-3 w-3" />
-                  {isAddingNewHead ? 'Cancel' : 'New Custom Head'}
+                  {isAddingNewHead ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+                  {isAddingNewHead ? 'Cancel new fee head' : 'New fee head'}
                 </button>
               </div>
 
@@ -1238,28 +1296,38 @@ export const FeeManagementPage: React.FC = () => {
                 <div className="mt-2 flex items-center gap-2 rounded-lg border border-indigo-200 bg-white p-2">
                   <input
                     type="text"
-                    placeholder="Fee Head Name (e.g. Lab Fee)"
+                    placeholder="Fee head name (e.g. Lab Fee)"
+                    aria-label="New fee head name"
+                    autoFocus
                     value={newHeadName}
                     onChange={(e) => setNewHeadName(e.target.value)}
+                    onKeyDown={(e) => {
+                      // Enter adds the head here; it must not submit the whole plan.
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addNewHead();
+                      }
+                    }}
                     className="flex-1 rounded border border-slate-300 p-1 text-xs focus:border-indigo-500 focus:outline-none"
                   />
                   <input
                     type="text"
                     placeholder="Optional description"
+                    aria-label="New fee head description (optional)"
                     value={newHeadDesc}
                     onChange={(e) => setNewHeadDesc(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addNewHead();
+                      }
+                    }}
                     className="flex-1 rounded border border-slate-300 p-1 text-xs focus:border-indigo-500 focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={!newHeadName.trim() || createHeadMutation.isPending}
-                    onClick={() =>
-                      createHeadMutation.mutate({
-                        name: newHeadName.trim(),
-                        description: newHeadDesc.trim() || null,
-                        isMandatory: true,
-                      })
-                    }
+                    onClick={addNewHead}
                     className="rounded bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                   >
                     Add
@@ -1310,9 +1378,11 @@ export const FeeManagementPage: React.FC = () => {
               </p>
               {allClassesSummary.created.length > 0 ? (
                 <ul className="mt-1 list-disc pl-5 text-slate-700">
-                  {allClassesSummary.created.map((c) => (
-                    <li key={c}>{c}</li>
-                  ))}
+                  {[...allClassesSummary.created]
+                    .sort((a, b) => byClass({ name: a }, { name: b }))
+                    .map((c) => (
+                      <li key={c}>{classLabel(null, c)}</li>
+                    ))}
                 </ul>
               ) : (
                 <p className="mt-1 text-slate-500">No new plans were created.</p>
@@ -1325,11 +1395,13 @@ export const FeeManagementPage: React.FC = () => {
                   {allClassesSummary.skipped.length === 1 ? 'class' : 'classes'} (left unchanged)
                 </p>
                 <ul className="mt-1 list-disc pl-5 text-slate-700">
-                  {allClassesSummary.skipped.map((s) => (
-                    <li key={s.class}>
-                      <span className="font-semibold">{s.class}</span>: {s.reason}
-                    </li>
-                  ))}
+                  {[...allClassesSummary.skipped]
+                    .sort((a, b) => byClass({ name: a.class }, { name: b.class }))
+                    .map((s) => (
+                      <li key={s.class}>
+                        <span className="font-semibold">{classLabel(null, s.class)}</span>: {s.reason}
+                      </li>
+                    ))}
                 </ul>
                 <p className="mt-1 text-slate-500">To change a skipped class, edit its existing plan.</p>
               </div>
