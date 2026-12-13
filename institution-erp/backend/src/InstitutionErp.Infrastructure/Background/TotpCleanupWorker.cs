@@ -51,15 +51,8 @@ public sealed class TotpCleanupWorker : BackgroundService
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var now = DateTime.UtcNow;
 
-        var deletedChallenges = await db.LoginChallenges
-            .Where(c => c.ExpiresAt < now)
-            .ExecuteDeleteAsync(ct);
-
-        var deletedDevices = await db.TrustedDevices
-            .Where(d => d.ExpiresAt < now)
-            .ExecuteDeleteAsync(ct);
+        var (deletedChallenges, deletedDevices) = await RemoveExpiredAsync(db, DateTime.UtcNow, ct);
 
         if (deletedChallenges > 0 || deletedDevices > 0)
         {
@@ -67,5 +60,28 @@ public sealed class TotpCleanupWorker : BackgroundService
                 "TOTP cleanup: removed {Challenges} expired challenges, {Devices} expired trusted devices.",
                 deletedChallenges, deletedDevices);
         }
+    }
+
+    /// <summary>
+    /// Removes expired login challenges and trusted devices. ExecuteDelete needs a relational database; the
+    /// in-memory provider used for local runs and tests loads the rows and removes them instead.
+    /// </summary>
+    public static async Task<(int Challenges, int Devices)> RemoveExpiredAsync(ApplicationDbContext db, DateTime now, CancellationToken ct = default)
+    {
+        if (db.Database.IsRelational())
+        {
+            var challenges = await db.LoginChallenges.Where(c => c.ExpiresAt < now).ExecuteDeleteAsync(ct);
+            var devices = await db.TrustedDevices.Where(d => d.ExpiresAt < now).ExecuteDeleteAsync(ct);
+            return (challenges, devices);
+        }
+
+        var oldChallenges = await db.LoginChallenges.Where(c => c.ExpiresAt < now).ToListAsync(ct);
+        var oldDevices = await db.TrustedDevices.Where(d => d.ExpiresAt < now).ToListAsync(ct);
+        if (oldChallenges.Count == 0 && oldDevices.Count == 0) return (0, 0);
+
+        db.LoginChallenges.RemoveRange(oldChallenges);
+        db.TrustedDevices.RemoveRange(oldDevices);
+        await db.SaveChangesAsync(ct);
+        return (oldChallenges.Count, oldDevices.Count);
     }
 }

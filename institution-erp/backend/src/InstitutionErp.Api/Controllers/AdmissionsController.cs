@@ -51,14 +51,27 @@ public class AdmissionsController : ControllerBase
     {
         var desiredClass = request.DesiredClassRoomId == Guid.Empty
             ? null
-            : await _db.Classes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.DesiredClassRoomId);
+            : await _db.Classes.AsNoTracking().Include(c => c.AcademicYear).FirstOrDefaultAsync(c => c.Id == request.DesiredClassRoomId);
         if (desiredClass == null)
         {
             return BadRequest(new { message = "Choose a class from the list. The selected class does not exist." });
         }
+        if (desiredClass.AcademicYear == null || !desiredClass.AcademicYear.IsActive)
+        {
+            return BadRequest(new { message = "Admissions for this class are closed: its academic year is not active. Choose a class of the current year." });
+        }
+
+        if (request.DateOfBirth.Date >= DateTime.UtcNow.Date)
+        {
+            return BadRequest(new { message = "Date of birth cannot be today or in the future." });
+        }
 
         var email = (request.Email ?? string.Empty).Trim();
         var lowerEmail = email.ToLower();
+        if (await _db.Users.AnyAsync(u => u.Email.ToLower() == lowerEmail))
+        {
+            return BadRequest(new { message = "This email already belongs to an account. Use a different email, or sign in if you are already enrolled." });
+        }
         var hasPending = await _db.Admissions.AnyAsync(a =>
             a.Email.ToLower() == lowerEmail &&
             (a.Status == AdmissionStatus.Submitted || a.Status == AdmissionStatus.UnderReview || a.Status == AdmissionStatus.Waitlisted));
@@ -135,37 +148,67 @@ public class AdmissionsController : ControllerBase
         });
     }
 
+    public const string StatusNotFoundMessage =
+        "No application matches that reference number and date of birth (or email). Check both and try again.";
+
+    /// <summary>Anonymous applicants may add documents only while their application is new, and only for a week.</summary>
+    public static readonly TimeSpan UploadWindow = TimeSpan.FromDays(7);
+    public const long MaxDocumentBytes = 2 * 1024 * 1024;
+    public const int MaxDocumentsPerApplication = 10;
+
+    private static bool OpenForUploads(Admission a) =>
+        (a.Status == AdmissionStatus.Submitted || a.Status == AdmissionStatus.UnderReview) &&
+        DateTime.UtcNow - a.CreatedAt <= UploadWindow;
+
+    /// <summary>The second thing only the applicant knows: their date of birth, or the email they applied with.</summary>
+    private static bool ApplicantProved(Admission a, DateTime? dateOfBirth, string? email)
+    {
+        if (dateOfBirth.HasValue && dateOfBirth.Value.Date == a.DateOfBirth.Date) return true;
+        return !string.IsNullOrWhiteSpace(email) && string.Equals(email.Trim(), a.Email.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Public status check. Needs the reference number and the applicant's date of birth (yyyy-MM-dd) or email;
+    /// a wrong pair answers the same as an unknown reference so nothing can be guessed.
+    /// </summary>
     [HttpGet("status/{referenceNumber}")]
     [AllowAnonymous]
-    public async Task<ActionResult<AdmissionDto>> GetStatus(string referenceNumber)
+    [EnableRateLimiting("auth-limit")]
+    public async Task<ActionResult<AdmissionPublicStatusDto>> GetStatus(string referenceNumber, [FromQuery] DateTime? dateOfBirth = null, [FromQuery] string? email = null)
     {
+        if (!dateOfBirth.HasValue && string.IsNullOrWhiteSpace(email))
+        {
+            return BadRequest(new { message = "Enter your date of birth (or the email you applied with) together with the reference number." });
+        }
+
+        var reference = (referenceNumber ?? string.Empty).Trim().ToUpper();
         var adm = await _db.Admissions
             .Include(a => a.DesiredClassRoom)
             .Include(a => a.StatusHistory)
-            .FirstOrDefaultAsync(a => a.ReferenceNumber.ToUpper() == referenceNumber.ToUpper());
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.ReferenceNumber.ToUpper() == reference);
 
-        if (adm == null) return NotFound(new { message = "Application reference number not found." });
+        if (adm == null || !ApplicantProved(adm, dateOfBirth, email))
+            return NotFound(new { message = StatusNotFoundMessage });
 
-        return Ok(new AdmissionDto
+        return Ok(new AdmissionPublicStatusDto
         {
-            Id = adm.Id,
             ReferenceNumber = adm.ReferenceNumber,
             FirstName = adm.FirstName,
             LastName = adm.LastName,
             FullName = adm.FullName,
-            // Anyone with the reference number can call this, so contact details are masked and
-            // the address and guardian details are left out.
+            // Contact details stay masked and the address and guardian details are left out.
             Email = ContactMask.Email(adm.Email),
             PhoneNumber = ContactMask.Phone(adm.PhoneNumber),
             Gender = adm.Gender,
             BloodGroup = adm.BloodGroup,
-            DesiredClassRoomId = adm.DesiredClassRoomId,
             DesiredClassName = adm.DesiredClassRoom?.FullName ?? "N/A",
             Status = adm.Status,
             ReviewRemarks = adm.ReviewRemarks,
             ReviewedAt = adm.ReviewedAt,
             CreatedAt = adm.CreatedAt,
-            StatusHistory = adm.StatusHistory.Select(h => new AdmissionStatusHistoryDto
+            CanUploadDocuments = OpenForUploads(adm),
+            StatusHistory = adm.StatusHistory.OrderBy(h => h.ChangedAt).Select(h => new AdmissionStatusHistoryDto
             {
                 Id = h.Id,
                 FromStatus = h.FromStatus,
@@ -177,38 +220,55 @@ public class AdmissionsController : ControllerBase
         });
     }
 
+    /// <summary>
+    /// Anonymous document upload for an application. The applicant proves who they are with their date of birth
+    /// (or email); uploads are accepted only while the application is Submitted / Under review and within
+    /// <see cref="UploadWindow"/> of applying; only real PDF, JPEG or PNG files up to 2 MB are kept.
+    /// </summary>
     [HttpPost("{id}/documents")]
     [Consumes("multipart/form-data")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth-limit")]
+    [RequestSizeLimit(MaxDocumentBytes + 64 * 1024)]
     public async Task<IActionResult> UploadDocument(Guid id, [FromForm] AdmissionDocumentUploadRequest request)
     {
         var admission = await _db.Admissions.FindAsync(id);
-        if (admission == null) return NotFound("Admission application not found.");
+        if (admission == null || !ApplicantProved(admission, request.DateOfBirth, request.Email))
+            return NotFound(new { message = "Application not found. Give the applicant's date of birth (or email) with the upload." });
 
-        if (request.File == null || request.File.Length == 0) return BadRequest("File is empty.");
+        if (!OpenForUploads(admission))
+            return BadRequest(new { message = "Documents can only be added within 7 days of applying, while the application is still being reviewed." });
+
+        if (await _db.AdmissionDocuments.CountAsync(d => d.AdmissionId == id) >= MaxDocumentsPerApplication)
+            return BadRequest(new { message = $"An application can hold at most {MaxDocumentsPerApplication} documents." });
+
+        if (request.File == null || request.File.Length == 0) return BadRequest(new { message = "The file is empty." });
+        if (request.File.Length > MaxDocumentBytes) return BadRequest(new { message = "File size must not exceed 2 MB." });
 
         var ext = Path.GetExtension(request.File.FileName).ToLowerInvariant();
-        if (ext != ".pdf")
+        var declared = (request.File.ContentType ?? string.Empty).Split(';')[0].Trim().ToLowerInvariant();
+
+        using var buffer = new MemoryStream();
+        await request.File.CopyToAsync(buffer);
+        var detected = UploadSniffer.Detect(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+        if (detected == null || !UploadSniffer.ExtensionMatches(detected, ext) ||
+            (declared.Length > 0 && declared != "application/octet-stream" && declared != detected && !(detected == "image/jpeg" && declared == "image/jpg")))
         {
-            return BadRequest(new { message = "Only PDF documents (.pdf) are accepted." });
+            return BadRequest(new { message = "Only PDF, JPG or PNG files are accepted, and the file must really be that type." });
         }
 
-        if (request.File.Length > 2 * 1024 * 1024)
-        {
-            return BadRequest(new { message = "File size must not exceed 2 MB." });
-        }
-
-        using var stream = request.File.OpenReadStream();
-        var storagePath = await _fileStorage.SaveFileAsync(stream, request.File.FileName, "admissions");
+        buffer.Position = 0;
+        var safeName = Path.GetFileName(request.File.FileName);
+        var storagePath = await _fileStorage.SaveFileAsync(buffer, safeName, "admissions");
 
         var doc = new AdmissionDocument
         {
             AdmissionId = id,
-            DocumentType = request.DocumentType,
-            FileName = request.File.FileName,
+            DocumentType = string.IsNullOrWhiteSpace(request.DocumentType) ? "Document" : request.DocumentType.Trim(),
+            FileName = safeName,
             FilePath = storagePath,
-            FileSize = request.File.Length,
-            ContentType = request.File.ContentType
+            FileSize = buffer.Length,
+            ContentType = detected
         };
 
         _db.AdmissionDocuments.Add(doc);
@@ -759,6 +819,34 @@ public class AdmissionDocumentUploadRequest
 {
     public IFormFile File { get; set; } = null!;
     public string DocumentType { get; set; } = string.Empty;
+    /// <summary>The applicant's date of birth (yyyy-MM-dd); proves the upload comes from the applicant.</summary>
+    public DateTime? DateOfBirth { get; set; }
+    /// <summary>Alternative to <see cref="DateOfBirth"/>: the email used on the application.</summary>
+    public string? Email { get; set; }
+}
+
+/// <summary>Works out a file's real type from its first bytes instead of trusting its name or declared type.</summary>
+public static class UploadSniffer
+{
+    public static string? Detect(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length >= 5 && bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46 && bytes[4] == 0x2D)
+            return "application/pdf"; // %PDF-
+        if (bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 &&
+            bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A)
+            return "image/png";
+        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
+            return "image/jpeg";
+        return null;
+    }
+
+    public static bool ExtensionMatches(string contentType, string extension) => contentType switch
+    {
+        "application/pdf" => extension == ".pdf",
+        "image/png" => extension == ".png",
+        "image/jpeg" => extension is ".jpg" or ".jpeg",
+        _ => false
+    };
 }
 
 /// <summary>Hides most of an email or phone number for pages anyone can open.</summary>

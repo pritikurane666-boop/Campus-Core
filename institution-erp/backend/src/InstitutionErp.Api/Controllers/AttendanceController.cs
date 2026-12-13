@@ -62,7 +62,7 @@ public class AttendanceController : ControllerBase
 
         // The teacher must be allocated to this class
         var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
-        if (teacher == null) return Unauthorized();
+        if (teacher == null) return TeacherScope.NoProfile();
 
         var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == request.ClassRoomId && !a.IsDeleted);
         if (!isAllocated)
@@ -75,16 +75,35 @@ public class AttendanceController : ControllerBase
             .Include(s => s.User)
             .ToListAsync();
 
+        var records = request.Records ?? new List<MarkAttendanceItem>();
+        var classIds = classStudents.Select(s => s.Id).ToHashSet();
+        var strangers = records.Select(r => r.StudentId).Distinct().Where(id => !classIds.Contains(id)).ToList();
+        if (strangers.Count > 0)
+        {
+            return BadRequest(new
+            {
+                message = $"{strangers.Count} of the records are for students who are not active in this class. Reload the class list and try again.",
+                studentIds = strangers
+            });
+        }
+        if (records.Select(r => r.StudentId).Distinct().Count() != records.Count)
+        {
+            return BadRequest(new { message = "Each student can appear only once in an attendance list." });
+        }
+        if (records.Any(r => !Enum.IsDefined(typeof(AttendanceStatus), r.Status)))
+        {
+            return BadRequest(new { message = "Each record needs a valid attendance status." });
+        }
+
         var existingAttendances = await _db.Attendances
             .Where(a => a.ClassRoomId == request.ClassRoomId && a.Date >= targetDate && a.Date < nextDate)
             .ToListAsync();
 
         var absentStudentsToNotify = new List<Student>();
 
-        foreach (var record in request.Records)
+        foreach (var record in records)
         {
-            var student = classStudents.FirstOrDefault(s => s.Id == record.StudentId);
-            if (student == null) continue;
+            var student = classStudents.First(s => s.Id == record.StudentId);
 
             var existing = existingAttendances.FirstOrDefault(a => a.StudentId == student.Id);
             if (existing != null)
@@ -146,7 +165,7 @@ public class AttendanceController : ControllerBase
             }
         }
 
-        await _auditLogService.LogAsync("MarkAttendance", "Attendance", request.ClassRoomId.ToString(), null, new { date = targetDate, count = request.Records.Count });
+        await _auditLogService.LogAsync("MarkAttendance", "Attendance", request.ClassRoomId.ToString(), null, new { date = targetDate, count = records.Count });
 
         return Ok(new { message = "Attendance recorded successfully.", notificationsSent = absentStudentsToNotify.Count });
     }
@@ -168,7 +187,7 @@ public class AttendanceController : ControllerBase
         else if (_currentUserService.IsInRole("Teacher"))
         {
             var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
-            if (teacher == null) return Unauthorized();
+            if (teacher == null) return TeacherScope.NoProfile();
 
             var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == classId && !a.IsDeleted);
             if (!isAllocated)
@@ -241,12 +260,19 @@ public class AttendanceController : ControllerBase
     /// </summary>
     [HttpGet("overview")]
     [Authorize(Roles = "HOD")]
-    public async Task<ActionResult<List<ClassAttendanceOverviewDto>>> GetOverview([FromQuery] DateTime? date)
+    public async Task<ActionResult<List<ClassAttendanceOverviewDto>>> GetOverview([FromQuery] DateTime? date, [FromQuery] Guid? academicYearId = null)
     {
         var targetDate = DateTime.SpecifyKind((date ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
         var nextDate = targetDate.AddDays(1);
 
-        var classes = await _db.Classes.AsNoTracking().ToListAsync();
+        // Only one academic year at a time: the one asked for, else the current one.
+        var yearId = academicYearId is { } requested && requested != Guid.Empty
+            ? requested
+            : (await AcademicCalendar.CurrentYearAsync(_db))?.Id;
+
+        var classQuery = _db.Classes.AsNoTracking().Include(c => c.AcademicYear).AsQueryable();
+        if (yearId.HasValue) classQuery = classQuery.Where(c => c.AcademicYearId == yearId.Value);
+        var classes = await classQuery.ToListAsync();
 
         var activeStudents = await _db.Students.AsNoTracking()
             .Where(s => s.Status == StudentStatus.Active)
@@ -279,6 +305,8 @@ public class AttendanceController : ControllerBase
             {
                 ClassRoomId = c.Id,
                 ClassName = c.FullName,
+                AcademicYearId = c.AcademicYearId,
+                AcademicYearName = c.AcademicYear?.Name ?? string.Empty,
                 Date = targetDate,
                 TotalStudents = studentIds.Count,
                 MarkedCount = marked,
@@ -329,7 +357,7 @@ public class AttendanceController : ControllerBase
         else if (_currentUserService.IsInRole("Teacher"))
         {
             var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
-            if (teacher == null) return Unauthorized();
+            if (teacher == null) return TeacherScope.NoProfile();
 
             var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == student.ClassRoomId && !a.IsDeleted);
             if (!isAllocated)
@@ -360,7 +388,8 @@ public class AttendanceController : ControllerBase
         var absent = attendances.Count(a => a.Status == AttendanceStatus.Absent);
         var late = attendances.Count(a => a.Status == AttendanceStatus.Late);
         var leave = attendances.Count(a => a.Status == AttendanceStatus.Leave);
-        var pct = total > 0 ? Math.Round((decimal)present / total * 100, 1) : 0;
+        // No attendance recorded yet: there is no percentage, and the student is not "low attendance".
+        decimal? pct = total > 0 ? Math.Round((decimal)present / total * 100, 1) : null;
 
         return Ok(new StudentAttendanceSummaryDto
         {
@@ -391,7 +420,7 @@ public class AttendanceController : ControllerBase
         if (!isAdmin && _currentUserService.IsInRole("Teacher"))
         {
             var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
-            if (teacher == null) return Unauthorized();
+            if (teacher == null) return TeacherScope.NoProfile();
 
             var allocatedClassIds = await _db.TeacherAllocations
                 .Where(a => a.TeacherId == teacher.Id && !a.IsDeleted)

@@ -343,11 +343,12 @@ public class HardeningAcademicFeesTests
         applied.Address.Should().Be("12 MG Road, Pune");
         applied.DesiredClassName.Should().Be(c.ClassA.FullName);
 
-        var status = (AdmissionDto)((OkObjectResult)(await ctl.GetStatus(applied.ReferenceNumber)).Result!).Value!;
+        var status = (AdmissionPublicStatusDto)((OkObjectResult)(await ctl.GetStatus(applied.ReferenceNumber, new DateTime(2009, 5, 17))).Result!).Value!;
         status.Email.Should().Be("pr***@gmail.com");
         status.PhoneNumber.Should().Be("********1234");
         status.Gender.Should().Be(Gender.Female);
-        status.Address.Should().BeEmpty("anyone with a reference number can open the status page");
+        status.GetType().GetProperty("Address").Should().BeNull("the public status page never shows the address");
+        status.GetType().GetProperty("Id").Should().BeNull("the internal application id is never shown publicly");
     }
 
     [Theory]
@@ -365,7 +366,8 @@ public class HardeningAcademicFeesTests
         var c = NewCampus();
         var subject = new Subject { Name = "Mathematics", Code = "MATH" };
         var teacher = new Teacher { User = new User { FirstName = "Sunita", LastName = "Deshmukh", Email = "sunita@example.com" }, EmployeeCode = "TCH-001" };
-        c.Db.AddRange(subject, teacher, new ClassSubject { ClassRoom = c.ClassA, Subject = subject });
+        c.Db.AddRange(subject, teacher, new ClassSubject { ClassRoom = c.ClassA, Subject = subject },
+            new TeacherAllocation { Teacher = teacher, ClassRoom = c.ClassA, Subject = subject });
         c.Db.SaveChanges();
         var ctl = new TimetableController(c.Db, new Mock<IAuditLogService>().Object, CurrentUser().Object) { ControllerContext = Context() };
         return new TimetableSetup(c.Db, c.ClassA, subject, teacher, ctl);

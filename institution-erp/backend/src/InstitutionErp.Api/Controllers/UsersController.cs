@@ -24,6 +24,7 @@ public class UsersController : ControllerBase
     private readonly IAuditLogService _auditLogService;
     private readonly ICurrentUserService _currentUserService;
     private readonly IMemoryCache _cache;
+    private readonly ISequenceGenerator _sequenceGenerator;
 
     public UsersController(
         ApplicationDbContext db,
@@ -31,8 +32,10 @@ public class UsersController : ControllerBase
         INotificationSender notificationSender,
         IAuditLogService auditLogService,
         ICurrentUserService currentUserService,
-        IMemoryCache cache)
+        IMemoryCache cache,
+        ISequenceGenerator? sequenceGenerator = null)
     {
+        _sequenceGenerator = sequenceGenerator ?? new DatabaseSequenceGenerator(db);
         _db = db;
         _passwordHasher = passwordHasher;
         _notificationSender = notificationSender;
@@ -47,6 +50,49 @@ public class UsersController : ControllerBase
     private Task<int> CountOtherActiveHodsAsync(Guid exceptUserId) =>
         _db.Users.CountAsync(u => u.Id != exceptUserId && u.IsActive &&
                                   u.UserRoles.Any(ur => ur.Role.Name.ToLower() == "hod"));
+
+    /// <summary>
+    /// An account with the Teacher role needs a Teacher profile to be allocated to classes and to use the teacher
+    /// pages. Creates one (next employee code, Active) when it is missing; the caller saves.
+    /// </summary>
+    private async Task<Teacher?> EnsureTeacherProfileAsync(User user)
+    {
+        var existing = await _db.Teachers.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.UserId == user.Id);
+        if (existing != null)
+        {
+            if (existing.IsDeleted || existing.Status != TeacherStatus.Active)
+            {
+                existing.IsDeleted = false;
+                existing.Status = TeacherStatus.Active;
+            }
+            return existing;
+        }
+
+        var teacher = new Teacher
+        {
+            UserId = user.Id,
+            EmployeeCode = await _sequenceGenerator.NextTeacherEmployeeCodeAsync(),
+            JoiningDate = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc),
+            Status = TeacherStatus.Active
+        };
+        _db.Teachers.Add(teacher);
+        return teacher;
+    }
+
+    /// <summary>One entry per known role, whatever the casing or repetition ("hod", "HOD", "HOD" -> "HOD").</summary>
+    private static List<Role> ResolveRoles(IEnumerable<string> requested, List<Role> allRoles) =>
+        requested
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(r => r.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(r => allRoles.FirstOrDefault(role => role.Name.Equals(r, StringComparison.OrdinalIgnoreCase)))
+            .Where(r => r != null)
+            .Select(r => r!)
+            .GroupBy(r => r.Id)
+            .Select(g => g.First())
+            .ToList();
+
+    private static bool IsTeacherRole(string role) => role.Equals("Teacher", StringComparison.OrdinalIgnoreCase);
 
     [HttpGet]
     public async Task<ActionResult<PagedResult<UserDto>>> GetUsers(
@@ -101,7 +147,7 @@ public class UsersController : ControllerBase
     public async Task<ActionResult<UserDto>> CreateUser([FromBody] CreateUserRequest request)
     {
         if (request.Roles == null || request.Roles.Count == 0 ||
-            request.Roles.Any(r => !r.Equals("HOD", StringComparison.OrdinalIgnoreCase) && !r.Equals("Teacher", StringComparison.OrdinalIgnoreCase)))
+            request.Roles.Any(r => r == null || (!r.Trim().Equals("HOD", StringComparison.OrdinalIgnoreCase) && !r.Trim().Equals("Teacher", StringComparison.OrdinalIgnoreCase))))
         {
             return BadRequest(new { message = "Only HOD and Teacher roles can be assigned." });
         }
@@ -134,19 +180,28 @@ public class UsersController : ControllerBase
         };
 
         var allRoles = await _db.Roles.ToListAsync();
-        foreach (var rName in request.Roles)
+        var roles = ResolveRoles(request.Roles, allRoles);
+        if (roles.Count == 0)
         {
-            var role = allRoles.FirstOrDefault(r => r.Name.Equals(rName, StringComparison.OrdinalIgnoreCase));
-            if (role != null)
-            {
-                user.UserRoles.Add(new UserRole { RoleId = role.Id });
-            }
+            return BadRequest(new { message = "None of the requested roles exist." });
         }
+        foreach (var role in roles)
+        {
+            user.UserRoles.Add(new UserRole { RoleId = role.Id });
+        }
+        var roleNames = roles.Select(r => r.Name).ToList();
 
         _db.Users.Add(user);
+        Teacher? teacherProfile = null;
+        if (roleNames.Any(IsTeacherRole))
+        {
+            teacherProfile = await EnsureTeacherProfileAsync(user);
+        }
         await _db.SaveChangesAsync();
 
-        await _auditLogService.LogAsync("CreateUser", "User", user.Id.ToString(), null, new { email = user.Email, roles = request.Roles });
+        await _auditLogService.LogAsync("CreateUser", "User", user.Id.ToString(), null,
+            new { email = user.Email, roles = roleNames, teacherEmployeeCode = teacherProfile?.EmployeeCode });
+        DashboardCache.Invalidate(_cache);
 
         return CreatedAtAction(nameof(GetUsers), new { id = user.Id }, new UserDto
         {
@@ -157,7 +212,7 @@ public class UsersController : ControllerBase
             FullName = user.FullName,
             PhoneNumber = user.PhoneNumber,
             IsActive = user.IsActive,
-            Roles = request.Roles
+            Roles = roleNames
         });
     }
 
@@ -190,6 +245,8 @@ public class UsersController : ControllerBase
             // Signed-out everywhere: refresh tokens stop working, and the access-token check below refuses at once.
             var refreshTokens = await _db.RefreshTokens.Where(rt => rt.UserId == user.Id && !rt.IsRevoked).ToListAsync();
             foreach (var rt in refreshTokens) rt.IsRevoked = true;
+            // Access tokens issued before now stay refused even if the account is reactivated later.
+            await UserAccess.RevokeIssuedTokensAsync(_db, user.Id);
         }
 
         await _db.SaveChangesAsync();
@@ -228,8 +285,10 @@ public class UsersController : ControllerBase
 
         var refreshTokens = await _db.RefreshTokens.Where(rt => rt.UserId == user.Id).ToListAsync();
         foreach (var rt in refreshTokens) rt.IsRevoked = true;
+        await UserAccess.RevokeIssuedTokensAsync(_db, user.Id);
 
         await _db.SaveChangesAsync();
+        UserAccess.Evict(_cache, user.Id);
 
         try
         {
@@ -298,20 +357,14 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = "An account needs at least one role. To remove the last role, delete the account instead." });
         }
 
-        if (request.Roles.Any(r => r == null || (!r.Equals("HOD", StringComparison.OrdinalIgnoreCase) && !r.Equals("Teacher", StringComparison.OrdinalIgnoreCase))))
+        if (request.Roles.Any(r => r == null || (!r.Trim().Equals("HOD", StringComparison.OrdinalIgnoreCase) && !r.Trim().Equals("Teacher", StringComparison.OrdinalIgnoreCase))))
         {
             return BadRequest(new { message = "Only HOD and Teacher roles can be assigned." });
         }
 
         var allRoles = await _db.Roles.ToListAsync();
         // One entry per role, whatever the casing or repetition in the request ("hod", "HOD", "HOD" -> "HOD").
-        var newRoles = request.Roles
-            .Select(r => r.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(r => allRoles.FirstOrDefault(role => role.Name.Equals(r, StringComparison.OrdinalIgnoreCase)))
-            .Where(r => r != null)
-            .Select(r => r!)
-            .ToList();
+        var newRoles = ResolveRoles(request.Roles, allRoles);
         if (newRoles.Count == 0)
         {
             return BadRequest(new { message = "None of the requested roles exist." });
@@ -346,6 +399,18 @@ public class UsersController : ControllerBase
         foreach (var r in newRoles.Where(r => !user.UserRoles.Any(ur => ur.RoleId == r.Id)))
         {
             user.UserRoles.Add(new UserRole { RoleId = r.Id, UserId = user.Id });
+        }
+
+        if (newRoleNames.Any(IsTeacherRole))
+        {
+            await EnsureTeacherProfileAsync(user);
+        }
+
+        var roleRemoved = oldRoles.Any(r => !newRoleNames.Contains(r, StringComparer.OrdinalIgnoreCase));
+        if (roleRemoved)
+        {
+            // Tokens issued with the old roles must sign in again, even if a role is given back later.
+            await UserAccess.RevokeIssuedTokensAsync(_db, user.Id);
         }
 
         await _db.SaveChangesAsync();
@@ -412,6 +477,7 @@ public class UsersController : ControllerBase
         foreach (var rt in refreshTokens) rt.IsRevoked = true;
 
         _db.TrustedDevices.RemoveRange(await _db.TrustedDevices.Where(d => d.UserId == user.Id).ToListAsync());
+        await UserAccess.RevokeIssuedTokensAsync(_db, user.Id);
 
         await _db.SaveChangesAsync();
 

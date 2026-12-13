@@ -364,6 +364,13 @@ public class FeeHeadsController : ControllerBase
         _auditLogService = auditLogService;
     }
 
+    /// <summary>Fee head names are unique, ignoring case and surrounding spaces.</summary>
+    private Task<bool> NameTakenAsync(string name, Guid? exceptId)
+    {
+        var lower = name.Trim().ToLower();
+        return _db.FeeHeads.AnyAsync(h => h.Name.Trim().ToLower() == lower && (exceptId == null || h.Id != exceptId));
+    }
+
     [HttpGet]
     public async Task<ActionResult<List<FeeHeadDto>>> GetHeads()
     {
@@ -385,9 +392,14 @@ public class FeeHeadsController : ControllerBase
     [Authorize(Roles = "HOD")]
     public async Task<ActionResult<FeeHeadDto>> Create([FromBody] CreateFeeHeadRequest request)
     {
+        var name = (request.Name ?? string.Empty).Trim();
+        if (name.Length == 0) return BadRequest(new { message = "Enter a fee head name." });
+        if (await NameTakenAsync(name, null))
+            return BadRequest(new { message = $"A fee head named \"{name}\" already exists." });
+
         var head = new FeeHead
         {
-            Name = request.Name,
+            Name = name,
             Description = request.Description,
             IsMandatory = request.IsMandatory
         };
@@ -407,7 +419,12 @@ public class FeeHeadsController : ControllerBase
         var head = await _db.FeeHeads.FirstOrDefaultAsync(h => h.Id == id);
         if (head == null) return NotFound(new { message = "Fee head not found." });
 
-        head.Name = request.Name;
+        var name = (request.Name ?? string.Empty).Trim();
+        if (name.Length == 0) return BadRequest(new { message = "Enter a fee head name." });
+        if (await NameTakenAsync(name, id))
+            return BadRequest(new { message = $"A fee head named \"{name}\" already exists." });
+
+        head.Name = name;
         head.Description = request.Description;
         head.IsMandatory = request.IsMandatory;
 

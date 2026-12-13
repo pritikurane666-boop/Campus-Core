@@ -172,41 +172,7 @@ public class ExamsController : ControllerBase
             .Where(a => !a.IsDeleted)
             .ToListAsync();
 
-        return Ok(new ExamDto
-        {
-            Id = e.Id,
-            Name = e.Name,
-            Type = e.Type,
-            AcademicYearId = e.AcademicYearId,
-            AcademicYearName = e.AcademicYear?.Name ?? "",
-            ClassRoomId = e.ClassRoomId,
-            ClassName = e.ClassRoom?.FullName ?? "",
-            StartDate = e.StartDate,
-            EndDate = e.EndDate,
-            IsPublished = e.IsPublished,
-            IsLocked = e.IsLocked,
-            PublishedAt = e.PublishedAt,
-            Subjects = e.ExamSubjects.Select(es =>
-            {
-                var alloc = allAllocations.FirstOrDefault(a => a.SubjectId == es.SubjectId && (a.ClassRoomId == e.ClassRoomId || a.ClassRoomId == Guid.Empty));
-                var canEdit = !isAdmin && _currentUserService.IsInRole("Teacher") && !e.IsLocked && currentTeacher != null && alloc?.TeacherId == currentTeacher.Id;
-
-                return new ExamSubjectDto
-                {
-                    Id = es.Id,
-                    ExamId = es.ExamId,
-                    SubjectId = es.SubjectId,
-                    SubjectName = es.Subject?.Name ?? "Subject",
-                    SubjectCode = es.Subject?.Code ?? "",
-                    MaxMarks = es.MaxMarks,
-                    PassMarks = es.PassMarks,
-                    ExamDate = es.ExamDate,
-                    TeacherId = alloc?.TeacherId,
-                    TeacherName = alloc?.Teacher?.User?.FullName,
-                    CanCurrentUserEdit = canEdit
-                };
-            }).ToList()
-        });
+        return Ok(ToDto(e, allAllocations, isAdmin, currentTeacher));
     }
 
     [HttpPost]
@@ -253,6 +219,13 @@ public class ExamsController : ControllerBase
         var endDate = request.EndDate != default ? DateTime.SpecifyKind(request.EndDate, DateTimeKind.Utc) : startDate.AddDays(7);
         if (endDate < startDate) endDate = startDate.AddDays(7);
 
+        var outside = request.Subjects?.FirstOrDefault(sub =>
+            sub.ExamDate != default && (sub.ExamDate.Date < startDate.Date || sub.ExamDate.Date > endDate.Date));
+        if (outside != null)
+        {
+            return BadRequest(new { message = $"Each subject's exam date must fall between the exam's start ({startDate:dd MMM yyyy}) and end ({endDate:dd MMM yyyy}) dates." });
+        }
+
         var exam = new Exam
         {
             Name = request.Name,
@@ -269,7 +242,7 @@ public class ExamsController : ControllerBase
         {
             foreach (var sub in request.Subjects)
             {
-                var maxMarks = EffectiveMaxMarks(sub.MaxMarks);
+                var maxMarks = sub.MaxMarks;
                 exam.ExamSubjects.Add(new ExamSubject
                 {
                     SubjectId = sub.SubjectId,
@@ -397,7 +370,7 @@ public class ExamsController : ControllerBase
         if (subjects == null) return null;
         foreach (var sub in subjects)
         {
-            if (sub.MaxMarks < 0) return "Maximum marks cannot be negative.";
+            if (sub.MaxMarks <= 0) return "Maximum marks must be greater than zero.";
             if (sub.PassMarks < 0) return "Pass marks cannot be negative.";
             var max = EffectiveMaxMarks(sub.MaxMarks);
             if (sub.PassMarks > max) return $"Pass marks ({sub.PassMarks:0.##}) cannot be more than the maximum marks ({max:0.##}).";
@@ -405,7 +378,7 @@ public class ExamsController : ControllerBase
         return null;
     }
 
-    /// <summary>The saved exam as GetExam shows it (type, class, year, dates, subjects).</summary>
+    /// <summary>The saved exam exactly as GetExam shows it to the current user (teacher names, who can edit).</summary>
     private async Task<ExamDto> LoadExamDtoAsync(Guid id)
     {
         var e = await _db.Exams
@@ -415,21 +388,41 @@ public class ExamsController : ControllerBase
             .AsNoTracking()
             .FirstAsync(x => x.Id == id);
 
-        return new ExamDto
+        var isAdmin = _currentUserService.IsInRole("HOD");
+        Teacher? currentTeacher = null;
+        if (!isAdmin && _currentUserService.IsInRole("Teacher"))
         {
-            Id = e.Id,
-            Name = e.Name,
-            Type = e.Type,
-            AcademicYearId = e.AcademicYearId,
-            AcademicYearName = e.AcademicYear?.Name ?? "",
-            ClassRoomId = e.ClassRoomId,
-            ClassName = e.ClassRoom?.FullName ?? "",
-            StartDate = e.StartDate,
-            EndDate = e.EndDate,
-            IsPublished = e.IsPublished,
-            IsLocked = e.IsLocked,
-            PublishedAt = e.PublishedAt,
-            Subjects = e.ExamSubjects.Where(es => !es.IsDeleted).Select(es => new ExamSubjectDto
+            currentTeacher = await _db.Teachers.AsNoTracking().FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
+        }
+
+        var allocations = await _db.TeacherAllocations
+            .Include(a => a.Teacher).ThenInclude(t => t.User)
+            .Where(a => !a.IsDeleted)
+            .AsNoTracking()
+            .ToListAsync();
+
+        return ToDto(e, allocations, isAdmin, currentTeacher);
+    }
+
+    private ExamDto ToDto(Exam e, List<TeacherAllocation> allocations, bool isAdmin, Teacher? currentTeacher) => new()
+    {
+        Id = e.Id,
+        Name = e.Name,
+        Type = e.Type,
+        AcademicYearId = e.AcademicYearId,
+        AcademicYearName = e.AcademicYear?.Name ?? "",
+        ClassRoomId = e.ClassRoomId,
+        ClassName = e.ClassRoom?.FullName ?? "",
+        StartDate = e.StartDate,
+        EndDate = e.EndDate,
+        IsPublished = e.IsPublished,
+        IsLocked = e.IsLocked,
+        PublishedAt = e.PublishedAt,
+        Subjects = e.ExamSubjects.Where(es => !es.IsDeleted).Select(es =>
+        {
+            var alloc = allocations.FirstOrDefault(a => a.SubjectId == es.SubjectId && (a.ClassRoomId == e.ClassRoomId || a.ClassRoomId == Guid.Empty));
+            var canEdit = !isAdmin && _currentUserService.IsInRole("Teacher") && !e.IsLocked && currentTeacher != null && alloc?.TeacherId == currentTeacher.Id;
+            return new ExamSubjectDto
             {
                 Id = es.Id,
                 ExamId = es.ExamId,
@@ -438,10 +431,13 @@ public class ExamsController : ControllerBase
                 SubjectCode = es.Subject?.Code ?? "",
                 MaxMarks = es.MaxMarks,
                 PassMarks = es.PassMarks,
-                ExamDate = es.ExamDate
-            }).OrderBy(es => es.ExamDate).ToList()
-        };
-    }
+                ExamDate = es.ExamDate,
+                TeacherId = alloc?.TeacherId,
+                TeacherName = alloc?.Teacher?.User?.FullName,
+                CanCurrentUserEdit = canEdit
+            };
+        }).OrderBy(es => es.ExamDate).ToList()
+    };
 
     [HttpDelete("{id}")]
     [Authorize(Roles = "HOD")]
@@ -569,7 +565,7 @@ public class ExamsController : ControllerBase
         if (examSubject == null) return NotFound("Exam subject not found.");
 
         var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
-        if (teacher == null) return Unauthorized("Teacher profile not found for authenticated user.");
+        if (teacher == null) return TeacherScope.NoProfile();
 
         // Teacher resource check: teacher can only enter marks for their allocated subject in this class
         var isSubjectTeacher = await _db.TeacherAllocations.AnyAsync(a =>
@@ -581,6 +577,27 @@ public class ExamsController : ControllerBase
         if (!isSubjectTeacher)
         {
             return StatusCode(403, new { message = "You can only enter marks for your own allocated subject. Other class subjects are view-only." });
+        }
+
+        // Every mark must be for an active student of this exam's class; say which ones are not, instead of
+        // saving or dropping them silently.
+        var requestedIds = request.Marks.Select(m => m.StudentId).Distinct().ToList();
+        var classStudentIds = (await _db.Students
+            .Where(s => requestedIds.Contains(s.Id) && s.ClassRoomId == exam.ClassRoomId && s.Status == StudentStatus.Active)
+            .Select(s => s.Id)
+            .ToListAsync()).ToHashSet();
+        var strangers = requestedIds.Where(sid => !classStudentIds.Contains(sid)).ToList();
+        if (strangers.Count > 0)
+        {
+            return BadRequest(new
+            {
+                message = $"{strangers.Count} of the marks are for students who are not in this exam's class. Reload the class list and try again.",
+                studentIds = strangers
+            });
+        }
+        if (request.Marks.Count != requestedIds.Count)
+        {
+            return BadRequest(new { message = "Each student can appear only once in a marks list." });
         }
 
         var existingMarks = await _db.ExamMarks
@@ -668,6 +685,8 @@ public class ResultsController : ControllerBase
             .Include(s => s.ClassRoom)
             .FirstOrDefaultAsync(s => s.UserId == _currentUserService.UserId.Value || (!string.IsNullOrEmpty(userEmail) && s.User != null && s.User.Email.ToLower() == userEmail.ToLower()));
 
+        if (student == null && !_currentUserService.IsInRole("Student"))
+            return StatusCode(403, new { message = "This page shows a student's own record. Your account is not a student account." });
         if (student == null) return NotFound("Student record not found for authenticated account.");
 
         return await GetStudentResults(student.Id);
@@ -870,7 +889,7 @@ public class ResultsController : ControllerBase
         // Check publishing requirement for parents
         if (_currentUserService.IsInRole("Parent") && !exam.IsPublished)
         {
-            return Forbid("Report cards are only available after results are published.");
+            return TeacherScope.Forbidden("Report cards are only available after results are published.");
         }
 
         var marks = await _db.ExamMarks

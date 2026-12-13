@@ -30,6 +30,7 @@ public class ApplyAdmissionRequestValidator : AbstractValidator<ApplyAdmissionRe
         RuleFor(x => x.GuardianPhone).NotEmpty();
         RuleFor(x => x.DesiredClassRoomId).NotEmpty();
         RuleFor(x => x.PreviousSchoolPercentage).InclusiveBetween(0, 100);
+        RuleFor(x => x.DateOfBirth).Must(d => d.Date < DateTime.UtcNow.Date).WithMessage("Date of birth cannot be today or in the future.");
     }
 }
 
@@ -42,7 +43,7 @@ public class CreateStudentRequestValidator : AbstractValidator<CreateStudentRequ
         RuleFor(x => x.Email).NotEmpty().EmailAddress();
         RuleFor(x => x.RollNumber).NotEmpty();
         RuleFor(x => x.ClassRoomId).NotEmpty();
-        RuleFor(x => x.DateOfBirth).Must(d => d.Date <= DateTime.UtcNow.Date).WithMessage("Date of birth cannot be in the future.");
+        RuleFor(x => x.DateOfBirth).Must(d => d.Date < DateTime.UtcNow.Date).WithMessage("Date of birth cannot be today or in the future.");
     }
 }
 
@@ -77,7 +78,7 @@ public class CreateExamRequestValidator : AbstractValidator<CreateExamRequest>
         RuleFor(x => x.Subjects).NotEmpty();
         RuleForEach(x => x.Subjects).ChildRules(sub =>
         {
-            sub.RuleFor(s => s.MaxMarks).GreaterThanOrEqualTo(0).WithMessage("Maximum marks cannot be negative.");
+            sub.RuleFor(s => s.MaxMarks).GreaterThan(0).WithMessage("Maximum marks must be greater than zero.");
             sub.RuleFor(s => s.PassMarks).GreaterThanOrEqualTo(0).WithMessage("Pass marks cannot be negative.");
             sub.RuleFor(s => s.PassMarks)
                 .Must((s, pass) => pass <= (s.MaxMarks > 0 ? s.MaxMarks : 100))
@@ -182,7 +183,7 @@ public class UpdateStudentRequestValidator : AbstractValidator<UpdateStudentRequ
         RuleFor(x => x.LastName).NotEmpty().MaximumLength(50);
         RuleFor(x => x.RollNumber).NotEmpty();
         RuleFor(x => x.ClassRoomId).NotEmpty();
-        RuleFor(x => x.DateOfBirth).Must(d => d.Date <= DateTime.UtcNow.Date).WithMessage("Date of birth cannot be in the future.");
+        RuleFor(x => x.DateOfBirth).Must(d => d.Date < DateTime.UtcNow.Date).WithMessage("Date of birth cannot be today or in the future.");
     }
 }
 

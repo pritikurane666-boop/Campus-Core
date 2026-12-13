@@ -37,8 +37,9 @@ public class StudentAttendanceSummaryDto
     public int AbsentDays { get; set; }
     public int LateDays { get; set; }
     public int LeaveDays { get; set; }
-    public decimal AttendancePercentage { get; set; }
-    public bool IsLowAttendance => AttendancePercentage < 75.0m;
+    /// <summary>Null when no attendance has been recorded for the student yet.</summary>
+    public decimal? AttendancePercentage { get; set; }
+    public bool IsLowAttendance => AttendancePercentage.HasValue && AttendancePercentage.Value < 75.0m;
 }
 
 public class ClassAttendanceSummaryDto
@@ -64,6 +65,8 @@ public class ClassAttendanceOverviewDto
 {
     public Guid ClassRoomId { get; set; }
     public string ClassName { get; set; } = string.Empty;
+    public Guid AcademicYearId { get; set; }
+    public string AcademicYearName { get; set; } = string.Empty;
     public DateTime Date { get; set; }
     public int TotalStudents { get; set; }
     public int MarkedCount { get; set; }

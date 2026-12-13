@@ -125,11 +125,11 @@ public class ScopeSixChangesTests
 
         var service = new FileStorageService(optionsMock, httpClientFactoryMock.Object, configMock.Object, loggerMock.Object);
 
-        // 1. Rejects non-PDF
+        // 1. Rejects anything but PDF/JPG/PNG
         using var smallStream = new MemoryStream(new byte[100]);
-        var nonPdfAct = async () => await service.SaveFileAsync(smallStream, "doc.png", "admissions");
+        var nonPdfAct = async () => await service.SaveFileAsync(smallStream, "doc.exe", "admissions");
         await nonPdfAct.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*Only PDF documents (.pdf) are accepted*");
+            .WithMessage("*Only PDF, JPG or PNG files are accepted*");
 
         // 2. Rejects PDF > 2 MB (2 * 1024 * 1024 = 2,097,152 bytes)
         var oversizedBytes = new byte[2 * 1024 * 1024 + 1];
@@ -390,6 +390,8 @@ public class ScopeSixChangesTests
         db.Teachers.Add(teacher);
         db.ClassSubjects.Add(new ClassSubject { ClassRoom = classRoomA, Subject = subjectMath });
         db.ClassSubjects.Add(new ClassSubject { ClassRoom = classRoomA, Subject = subjectScience });
+        db.TeacherAllocations.Add(new TeacherAllocation { Teacher = teacher, ClassRoom = classRoomA, Subject = subjectMath });
+        db.TeacherAllocations.Add(new TeacherAllocation { Teacher = teacher, ClassRoom = classRoomA, Subject = subjectScience });
 
         await db.SaveChangesAsync();
 
@@ -480,6 +482,8 @@ public class ScopeSixChangesTests
         db.Teachers.Add(teacher);
         db.ClassSubjects.Add(new ClassSubject { ClassRoom = classRoomA, Subject = subjectMath });
         db.ClassSubjects.Add(new ClassSubject { ClassRoom = classRoomB, Subject = subjectMath });
+        db.TeacherAllocations.Add(new TeacherAllocation { Teacher = teacher, ClassRoom = classRoomA, Subject = subjectMath });
+        db.TeacherAllocations.Add(new TeacherAllocation { Teacher = teacher, ClassRoom = classRoomB, Subject = subjectMath });
 
         // Existing entry: Teacher Sunita is teaching Grade 10 - A in Period 1 on Monday
         db.TimetableEntries.Add(new TimetableEntry

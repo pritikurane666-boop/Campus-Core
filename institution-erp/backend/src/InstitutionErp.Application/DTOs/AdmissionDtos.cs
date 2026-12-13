@@ -75,3 +75,26 @@ public record UpdateAdmissionStatusRequest(
     AdmissionStatus NewStatus,
     string? Remarks
 );
+
+/// <summary>
+/// What the public status page shows. The reference number alone is not enough to see it (the applicant must
+/// also give their date of birth or email), and it never carries the internal application id.
+/// </summary>
+public class AdmissionPublicStatusDto
+{
+    public string ReferenceNumber { get; set; } = string.Empty;
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string PhoneNumber { get; set; } = string.Empty;
+    public Gender Gender { get; set; }
+    public string? BloodGroup { get; set; }
+    public string DesiredClassName { get; set; } = string.Empty;
+    public AdmissionStatus Status { get; set; }
+    public string? ReviewRemarks { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public bool CanUploadDocuments { get; set; }
+    public List<AdmissionStatusHistoryDto> StatusHistory { get; set; } = new();
+}

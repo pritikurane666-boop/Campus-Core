@@ -12,6 +12,7 @@ using InstitutionErp.Application.DTOs;
 using InstitutionErp.Domain.Entities;
 using InstitutionErp.Domain.Enums;
 using InstitutionErp.Infrastructure.Persistence;
+using InstitutionErp.Api.Services;
 
 namespace InstitutionErp.Api.Controllers;
 
@@ -743,6 +744,15 @@ public class AuthController : ControllerBase
         if (savedRefreshToken == null)
             return Unauthorized(new { message = "Refresh token is invalid or expired." });
 
+        // A deactivated or deleted account has its tokens revoked on purpose: say so, instead of treating
+        // the refresh as token theft.
+        var account = await _db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => u.Id == userId).Select(u => new { u.IsActive, u.IsDeleted }).FirstOrDefaultAsync();
+        if (account == null || account.IsDeleted)
+            return Unauthorized(new { message = UserAccess.RejectedMessage });
+        if (!account.IsActive)
+            return Unauthorized(new { message = "This account is inactive. Contact the HOD to have it reactivated." });
+
         if (savedRefreshToken.IsRevoked)
         {
             // Token reuse detected — revoke all
@@ -835,6 +845,7 @@ public class AuthController : ControllerBase
         var existingTokens = await _db.RefreshTokens
             .Where(r => r.UserId == user.Id && !r.IsRevoked).ToListAsync();
         foreach (var t in existingTokens) t.IsRevoked = true;
+        await UserAccess.RevokeIssuedTokensAsync(_db, user.Id);
 
         // Revoke trusted devices on password change
         await RevokeAllTrustedDevicesAsync(user.Id);
@@ -860,6 +871,7 @@ public class AuthController : ControllerBase
         }
         catch { /* Non-blocking */ }
 
+        UserAccess.Evict(HttpContext, user.Id);
         await _auditLogService.LogAsync("ChangePassword", "User", user.Id.ToString());
 
         return Ok(new LoginResponse(newAccess, rawRefresh, refreshExpiry, new UserDto
@@ -967,11 +979,13 @@ public class AuthController : ControllerBase
         var refreshTokens = await _db.RefreshTokens
             .Where(rt => rt.UserId == user.Id && !rt.IsRevoked).ToListAsync();
         foreach (var rt in refreshTokens) rt.IsRevoked = true;
+        await UserAccess.RevokeIssuedTokensAsync(_db, user.Id);
 
         // Revoke trusted devices (password changed = re-auth required)
         await RevokeAllTrustedDevicesAsync(user.Id);
 
         await _db.SaveChangesAsync();
+        UserAccess.Evict(HttpContext, user.Id);
 
         try
         {

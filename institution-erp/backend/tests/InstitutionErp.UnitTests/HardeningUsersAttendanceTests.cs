@@ -186,7 +186,11 @@ public class HardeningUsersAttendanceTests
         // Roles change: an old token still claiming HOD is refused straight away.
         await Users(db, hod.Id, cache).UpdateRoles(other.Id, new UpdateUserRolesRequest(new List<string> { "Teacher" }));
         (await UserAccess.ValidateAsync(Principal(other.Id, "HOD", "Teacher"), db, cache)).Should().Contain("roles have changed");
-        (await UserAccess.ValidateAsync(Principal(other.Id, "Teacher"), db, cache)).Should().BeNull();
+        // A token from before the change is refused even if it only claims roles still held; signing in again works.
+        (await UserAccess.ValidateAsync(Principal(other.Id, "Teacher"), db, cache)).Should().Be(UserAccess.StaleTokenMessage);
+        var fresh = Principal(other.Id, "Teacher");
+        ((ClaimsIdentity)fresh.Identity!).AddClaim(new Claim("iat", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString()));
+        (await UserAccess.ValidateAsync(fresh, db, cache)).Should().BeNull();
     }
 
     // ── Deleting frees the email ────────────────────────────────────────────

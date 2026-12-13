@@ -733,6 +733,15 @@ public class ClassesController : ControllerBase
     [Authorize(Roles = "HOD,Teacher")] // roster holds contact details, addresses and guardians: not for students
     public async Task<ActionResult<List<StudentDto>>> GetClassStudents(Guid id)
     {
+        // Same rule as the student detail and attendance pages: a teacher sees only classes they are allocated to.
+        if (!User.IsInRole("HOD"))
+        {
+            var teacher = await TeacherScope.ForUserAsync(_db, _currentUserService.UserId);
+            if (teacher == null) return TeacherScope.NoProfile();
+            if (!await TeacherScope.IsAllocatedAsync(_db, teacher.Id, id))
+                return TeacherScope.Forbidden(TeacherScope.NotAllocatedMessage);
+        }
+
         var students = await _db.Students
             .Where(s => s.ClassRoomId == id && s.Status == StudentStatus.Active)
             .Include(s => s.User)

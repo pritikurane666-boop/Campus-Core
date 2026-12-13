@@ -441,8 +441,10 @@ public class StudentsController : ControllerBase
             .Where(rt => rt.UserId == student.UserId)
             .ToListAsync();
         foreach (var rt in refreshTokens) rt.IsRevoked = true;
+        await UserAccess.RevokeIssuedTokensAsync(_db, student.UserId);
 
         await _db.SaveChangesAsync();
+        UserAccess.Evict(HttpContext, student.UserId);
 
         // Queue email notification without plaintext password
         try
@@ -517,8 +519,8 @@ public class StudentsController : ControllerBase
             return "Choose a valid class.";
         if (string.IsNullOrWhiteSpace(rollNumber))
             return "Enter a roll number.";
-        if (dateOfBirth.Date > DateTime.UtcNow.Date)
-            return "Date of birth cannot be in the future.";
+        if (dateOfBirth.Date >= DateTime.UtcNow.Date)
+            return "Date of birth cannot be today or in the future.";
 
         var roll = rollNumber.Trim().ToLower();
         var rollTaken = await _db.Students.AnyAsync(s =>

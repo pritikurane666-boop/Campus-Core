@@ -286,8 +286,10 @@ public class TeachersController : ControllerBase
             .Where(rt => rt.UserId == teacher.UserId)
             .ToListAsync();
         foreach (var rt in refreshTokens) rt.IsRevoked = true;
+        await UserAccess.RevokeIssuedTokensAsync(_db, teacher.UserId);
 
         await _db.SaveChangesAsync();
+        UserAccess.Evict(HttpContext, teacher.UserId);
 
         // Queue notification email to teacher without plaintext password
         try
@@ -578,6 +580,8 @@ public class TimetableController : ControllerBase
         var userEmail = _currentUserService.Email;
         var student = await _db.Students.FirstOrDefaultAsync(s => s.UserId == _currentUserService.UserId.Value || (!string.IsNullOrEmpty(userEmail) && s.User != null && s.User.Email.ToLower() == userEmail.ToLower()));
 
+        if (student == null && !_currentUserService.IsInRole("Student"))
+            return StatusCode(403, new { message = "This page shows a student's own record. Your account is not a student account." });
         if (student == null) return NotFound("Student record not found for authenticated account.");
 
         return await GetByClass(student.ClassRoomId);
@@ -735,16 +739,21 @@ public class TimetableController : ControllerBase
 
         if (classroom == null) return NotFound(new { message = "Classroom not found." });
 
+        if (!Enum.IsDefined(typeof(DayOfWeek), request.DayOfWeek))
+        {
+            return BadRequest(new { message = "Choose a valid day of the week (0 = Sunday ... 6 = Saturday)." });
+        }
+
         var isAdmin = User.IsInRole("HOD");
         if (!isAdmin && User.IsInRole("Teacher"))
         {
             var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
-            if (teacher == null) return Unauthorized();
+            if (teacher == null) return TeacherScope.NoProfile();
 
             var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == request.ClassRoomId && !a.IsDeleted);
             if (!isAllocated && request.TeacherId != teacher.Id)
             {
-                return Forbid("You can only schedule timetable periods for your allocated classroom or faculty schedule.");
+                return TeacherScope.Forbidden("You can only schedule timetable periods for your allocated classroom or faculty schedule.");
             }
         }
 
@@ -768,6 +777,14 @@ public class TimetableController : ControllerBase
         if (!teacherExists)
         {
             return BadRequest(new { message = "Choose a valid teacher for this period." });
+        }
+
+        // The teacher must actually teach this subject in this class.
+        var teachesSubjectHere = await _db.TeacherAllocations.AnyAsync(a =>
+            a.TeacherId == request.TeacherId && a.ClassRoomId == request.ClassRoomId && a.SubjectId == request.SubjectId && !a.IsDeleted);
+        if (!teachesSubjectHere)
+        {
+            return BadRequest(new { message = "This teacher is not allocated to teach this subject in this class. Allocate the subject to the teacher first." });
         }
 
         if (!TryParseClockTime(request.StartTime, out var start, out var startGiven) || !TryParseClockTime(request.EndTime, out var end, out var endGiven))
@@ -902,12 +919,12 @@ public class TimetableController : ControllerBase
         if (!isAdmin && User.IsInRole("Teacher"))
         {
             var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
-            if (teacher == null) return Unauthorized();
+            if (teacher == null) return TeacherScope.NoProfile();
 
             var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == entry.ClassRoomId && !a.IsDeleted);
             if (!isAllocated && entry.TeacherId != teacher.Id)
             {
-                return Forbid("You can only remove periods for your allocated classroom or faculty schedule.");
+                return TeacherScope.Forbidden("You can only remove periods for your allocated classroom or faculty schedule.");
             }
         }
 

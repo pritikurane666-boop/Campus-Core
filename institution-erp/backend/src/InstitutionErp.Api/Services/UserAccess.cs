@@ -17,7 +17,51 @@ public static class UserAccess
 
     public const string RejectedMessage = "This account has been deactivated or deleted.";
 
-    public sealed record Snapshot(bool Allowed, IReadOnlySet<string> Roles);
+    public const string StaleTokenMessage = "This sign-in is no longer valid. Please sign in again.";
+
+    /// <param name="TokensValidAfter">Access tokens issued before this moment (deactivation, deletion, role change,
+    /// password reset) are refused, so reactivating an account never revives an old token.</param>
+    public sealed record Snapshot(bool Allowed, IReadOnlySet<string> Roles, DateTime? TokensValidAfter = null);
+
+    /// <summary>
+    /// The per-user "tokens valid after" stamp is kept in the existing app_settings table (one row per user),
+    /// so no schema change is needed.
+    /// </summary>
+    public static string StampKey(Guid userId) => $"tokens_valid_after:{userId}";
+
+    /// <summary>
+    /// Marks every access token issued to this user until now as no longer valid. The row is added or changed on
+    /// the given context; the caller saves. Call <see cref="Evict(IMemoryCache?, Guid)"/> after saving.
+    /// </summary>
+    public static async Task RevokeIssuedTokensAsync(ApplicationDbContext db, Guid userId, CancellationToken ct = default)
+    {
+        var key = StampKey(userId);
+        var now = DateTime.UtcNow;
+        var value = now.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        var row = db.AppSettings.Local.FirstOrDefault(s => s.Key == key)
+                  ?? await db.AppSettings.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Key == key, ct);
+        if (row == null)
+        {
+            db.AppSettings.Add(new InstitutionErp.Domain.Entities.AppSetting
+            {
+                Key = key,
+                Value = value,
+                Category = "Security",
+                Description = "Access tokens issued before this time are refused."
+            });
+        }
+        else
+        {
+            row.Value = value;
+            row.IsDeleted = false;
+        }
+    }
+
+    private static DateTime? ParseStamp(string? value) =>
+        DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
+            ? at
+            : null;
 
     public static string CacheKey(Guid userId) => $"user_access:{userId}";
 
@@ -37,9 +81,13 @@ public static class UserAccess
             .Select(u => new { u.IsActive, u.IsDeleted, Roles = u.UserRoles.Select(ur => ur.Role.Name).ToList() })
             .FirstOrDefaultAsync(ct);
 
+        var key = StampKey(userId);
+        var stamp = user == null ? null : await db.AppSettings.AsNoTracking()
+            .Where(s => s.Key == key).Select(s => s.Value).FirstOrDefaultAsync(ct);
+
         var snapshot = user == null
             ? new Snapshot(false, new HashSet<string>(StringComparer.OrdinalIgnoreCase))
-            : new Snapshot(user.IsActive && !user.IsDeleted, new HashSet<string>(user.Roles, StringComparer.OrdinalIgnoreCase));
+            : new Snapshot(user.IsActive && !user.IsDeleted, new HashSet<string>(user.Roles, StringComparer.OrdinalIgnoreCase), ParseStamp(stamp));
 
         cache.Set(CacheKey(userId), snapshot, CacheDuration);
         return snapshot;
@@ -61,6 +109,16 @@ public static class UserAccess
             .Distinct(StringComparer.OrdinalIgnoreCase);
         if (tokenRoles.Any(r => !snapshot.Roles.Contains(r)))
             return "This account's roles have changed. Please sign in again.";
+
+        if (snapshot.TokensValidAfter is { } validAfter)
+        {
+            // iat has whole-second precision: a token from the same second as the stamp is still accepted,
+            // so a token issued right after (e.g. by change-password) keeps working.
+            var iat = principal!.FindFirstValue("iat");
+            if (!long.TryParse(iat, out var issuedAtSeconds)) return StaleTokenMessage;
+            var stampSeconds = new DateTimeOffset(DateTime.SpecifyKind(validAfter, DateTimeKind.Utc)).ToUnixTimeSeconds();
+            if (issuedAtSeconds < stampSeconds) return StaleTokenMessage;
+        }
 
         return null;
     }

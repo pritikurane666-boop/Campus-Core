@@ -15,7 +15,7 @@ public class FileStorageService : IFileStorage
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<FileStorageService> _logger;
     private readonly string _baseStoragePath;
-    private static readonly string[] AllowedExtensions = { ".pdf" };
+    private static readonly string[] AllowedExtensions = { ".pdf", ".jpg", ".jpeg", ".png" };
     private const long MaxFileSize = 2 * 1024 * 1024; // 2 MB
 
     private bool IsSupabaseConfigured =>
@@ -47,7 +47,7 @@ public class FileStorageService : IFileStorage
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
         if (!AllowedExtensions.Contains(ext))
         {
-            throw new InvalidOperationException($"File type '{ext}' is not allowed. Only PDF documents (.pdf) are accepted.");
+            throw new InvalidOperationException($"File type '{ext}' is not allowed. Only PDF, JPG or PNG files are accepted.");
         }
 
         if (stream.Length > MaxFileSize)

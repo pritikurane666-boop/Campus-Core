@@ -127,10 +127,28 @@ public class NoticesController : ControllerBase
             }
 
             var teacher = await _db.Teachers.Include(t => t.Allocations).FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
-            if (teacher == null || !teacher.Allocations.Any(a => !a.IsDeleted && a.ClassRoomId == request.TargetClassRoomId.Value))
+            if (teacher == null) return TeacherScope.NoProfile();
+            if (!teacher.Allocations.Any(a => !a.IsDeleted && a.ClassRoomId == request.TargetClassRoomId.Value))
             {
                 return StatusCode(403, new { message = "You can only broadcast notices to your allocated class." });
             }
+        }
+
+        ClassRoom? targetClass = null;
+        if (resolvedAudience == NoticeAudience.SpecificClass)
+        {
+            targetClass = request.TargetClassRoomId is { } classId && classId != Guid.Empty
+                ? await _db.Classes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == classId)
+                : null;
+            if (targetClass == null)
+            {
+                return BadRequest(new { message = "Choose an existing class for a class notice." });
+            }
+        }
+
+        if (request.ExpiryDate.HasValue && request.ExpiryDate.Value.Date < DateTime.UtcNow.Date)
+        {
+            return BadRequest(new { message = "The expiry date cannot be in the past." });
         }
 
         var notice = new Notice
@@ -138,7 +156,7 @@ public class NoticesController : ControllerBase
             Title = request.Title,
             Content = request.Content,
             Audience = resolvedAudience,
-            TargetClassRoomId = request.TargetClassRoomId,
+            TargetClassRoomId = targetClass?.Id,
             ExpiryDate = request.ExpiryDate.HasValue ? DateTime.SpecifyKind(request.ExpiryDate.Value, DateTimeKind.Utc) : null,
             AttachmentUrl = request.AttachmentUrl,
             IsPinned = request.IsPinned,
@@ -157,6 +175,9 @@ public class NoticesController : ControllerBase
             Content = notice.Content,
             Audience = notice.Audience,
             TargetClassRoomId = notice.TargetClassRoomId,
+            TargetClassName = targetClass?.FullName,
+            ExpiryDate = notice.ExpiryDate,
+            AttachmentUrl = notice.AttachmentUrl,
             IsPinned = notice.IsPinned,
             PostedBy = notice.PostedBy,
             CreatedAt = notice.CreatedAt
@@ -555,6 +576,8 @@ public class DashboardController : ControllerBase
                 .OrderBy(t => t.EmployeeCode).FirstOrDefaultAsync();
         }
 
+        if (teacher == null && _currentUserService.IsInRole("Teacher") && !_currentUserService.IsInRole("HOD"))
+            return TeacherScope.NoProfile();
         if (teacher == null) return NotFound(new { message = "No teacher profile is linked to this account." });
 
         var dayOfWeek = DateTime.UtcNow.DayOfWeek;
