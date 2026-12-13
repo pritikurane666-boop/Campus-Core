@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { authApi } from '../../api/endpoints';
 import { Mail, ArrowLeft, CheckCircle2, KeyRound, Eye, EyeOff, ShieldCheck, Lock } from 'lucide-react';
 
+import { getErrorMessage } from '../../utils/errorMessage';
 export const ForgotPasswordPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -17,7 +18,7 @@ export const ForgotPasswordPage: React.FC = () => {
       await authApi.forgotPassword(email);
       setSubmitted(true);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to dispatch reset code. Please check email address.');
+      setError(getErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -139,7 +140,7 @@ export const ResetPasswordPage: React.FC = () => {
       await authApi.resetPassword({ email: email.trim(), token: token.trim(), newPassword });
       setSuccess(true);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to reset password. Please verify your email and code.');
+      setError(getErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }

@@ -6,6 +6,7 @@ import { useAuth } from '../../store/authContext';
 import { ClassStudentResult } from '../../types';
 import StatCard from '../../components/ui/StatCard';
 import { toast } from '../../utils/feedback';
+import { getErrorMessage } from '../../utils/errorMessage';
 import {
   Award,
   Download,
@@ -71,7 +72,7 @@ export const ResultsViewPage: React.FC = () => {
       toast.success('Examination published successfully! Final results are now visible across student portals.');
     },
     onError: (err: any) => {
-      toast.error(`Publish failed: ${err.response?.data?.message || err.message}`);
+      toast.error(`Could not publish results. ${getErrorMessage(err)}`);
     },
   });
 
@@ -100,7 +101,7 @@ export const ResultsViewPage: React.FC = () => {
       setIsExportingCsv(true);
       await examsApi.exportClassCsv(classReport.examId, classReport.examName, classReport.className);
     } catch (err: any) {
-      toast.error(`Failed to export CSV: ${err.message}`);
+      toast.error(`Could not export the CSV. ${getErrorMessage(err)}`);
     } finally {
       setIsExportingCsv(false);
     }

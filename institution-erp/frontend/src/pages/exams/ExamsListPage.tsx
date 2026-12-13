@@ -24,6 +24,7 @@ import {
 import { Exam, StudentExamResult } from '../../types';
 
 import { toast } from '../../utils/feedback';
+import { getErrorMessage } from '../../utils/errorMessage';
 export const ExamsListPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { user, hasRole } = useAuth();
@@ -91,7 +92,7 @@ export const ExamsListPage: React.FC = () => {
       toast.success('Examination published! Final report cards are now accessible to students & parents.');
     },
     onError: (err: any) => {
-      toast.error(`Publish failed: ${err.response?.data?.detail || err.message}`);
+      toast.error(`Could not publish results. ${getErrorMessage(err)}`);
     },
   });
 
@@ -101,7 +102,7 @@ export const ExamsListPage: React.FC = () => {
       setDownloadingReportId(examId);
       await examsApi.downloadReportCard(examId, myProfile.id, myProfile.fullName || 'Student');
     } catch (err: any) {
-      toast.error(`Failed to download report card: ${err.response?.data?.message || err.message}`);
+      toast.error(`Could not download the report card. ${getErrorMessage(err)}`);
     } finally {
       setDownloadingReportId(null);
     }
@@ -113,7 +114,7 @@ export const ExamsListPage: React.FC = () => {
       setPrintingReportId(examId);
       await examsApi.printReportCard(examId, myProfile.id);
     } catch (err: any) {
-      toast.error(`Failed to print report card: ${err.response?.data?.message || err.message}`);
+      toast.error(`Could not print the report card. ${getErrorMessage(err)}`);
     } finally {
       setPrintingReportId(null);
     }
@@ -733,7 +734,7 @@ export const ExamsListPage: React.FC = () => {
                             queryClient.invalidateQueries({ queryKey: ['exams-list'] });
                             toast.success('Exam deleted successfully.');
                           } catch (delErr: any) {
-                            toast.error(`Failed to delete exam: ${delErr.response?.data?.message || delErr.message}`);
+                            toast.error(`Could not delete the exam. ${getErrorMessage(delErr)}`);
                           }
                         }
                       }}
@@ -862,7 +863,7 @@ export const ExamsListPage: React.FC = () => {
                   setExamName('');
                   toast.success('Examination roster scheduled successfully!');
                 } catch (createErr: any) {
-                  toast.error(`Failed to create exam: ${createErr.response?.data?.message || createErr.message}`);
+                  toast.error(`Could not create the exam. ${getErrorMessage(createErr)}`);
                 }
               }}
               className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"

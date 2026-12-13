@@ -31,21 +31,14 @@ export function getErrorMessage(error: unknown): string {
       if (typeof data === 'string') {
         rawMsg = data;
       } else if (data && typeof data === 'object') {
-        // FluentValidation / ProblemDetails field errors
-        if (data.errors && typeof data.errors === 'object') {
-          const validationMessages = Object.entries(data.errors)
-            .map(([field, msgs]) => {
-              const fieldName = field.charAt(0).toUpperCase() + field.slice(1);
-              const messageList = Array.isArray(msgs) ? msgs.join(', ') : String(msgs);
-              return `${fieldName}: ${messageList}`;
-            })
-            .filter(Boolean);
-
-          if (validationMessages.length > 0) {
-            return validationMessages.join(' | ');
-          }
+        // Validation errors. The API sends ProblemDetails `errors` as { field: [messages] };
+        // also accept a plain array of strings or { errorMessage } objects.
+        const validationMessages = collectValidationMessages(data.errors);
+        if (validationMessages.length > 0) {
+          return validationMessages.join(' ');
         }
 
+        // Prefer the API's own sentence over the generic ProblemDetails title.
         rawMsg = data.message || data.detail || data.title || '';
       }
 
@@ -155,6 +148,30 @@ export function getErrorMessage(error: unknown): string {
   }
 
   return 'An unexpected error occurred. Please try again. If the problem continues, contact support.';
+}
+
+function collectValidationMessages(errors: unknown): string[] {
+  if (!errors || typeof errors !== 'object') return [];
+  const out: string[] = [];
+  const add = (field: string, msg: unknown) => {
+    const text = typeof msg === 'string' ? msg : (msg as any)?.errorMessage ?? (msg as any)?.message;
+    if (!text || typeof text !== 'string') return;
+    // Model-binding errors ("The JSON value could not be converted… Path: $.date") are not
+    // meaningful to users; FluentValidation messages already name the field in plain words.
+    const technical = field.startsWith('$') || /JSON value|Path: \$|could not be converted/i.test(text);
+    const sentence = technical ? 'Some of the values entered are not in the right format.' : text.trim();
+    if (!isSafeMessage(sentence)) return;
+    const withStop = /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+    if (!out.includes(withStop)) out.push(withStop);
+  };
+  if (Array.isArray(errors)) {
+    errors.forEach((e) => add((e as any)?.propertyName ?? '', e));
+  } else {
+    for (const [field, msgs] of Object.entries(errors as Record<string, unknown>)) {
+      (Array.isArray(msgs) ? msgs : [msgs]).forEach((m) => add(field, m));
+    }
+  }
+  return out;
 }
 
 /**

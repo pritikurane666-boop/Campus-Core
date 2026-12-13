@@ -172,7 +172,7 @@ export const ClassesPage: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      toast.error(`Assignment failed: ${err.response?.data?.message || err.message}`);
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -200,7 +200,7 @@ export const ClassesPage: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      toast.error(`Failed to unassign: ${err.response?.data?.message || err.message}`);
+      toast.error(getErrorMessage(err));
     },
   });
 

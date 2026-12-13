@@ -5,6 +5,7 @@ import { Modal } from './Modal';
 import { authApi } from '../../api/endpoints';
 import { LogOut, User as UserIcon, Menu, KeyRound, Eye, EyeOff, CheckCircle2, Lock } from 'lucide-react';
 
+import { getErrorMessage } from '../../utils/errorMessage';
 interface NavbarProps {
   onToggleSidebar?: () => void;
 }
@@ -57,7 +58,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
         setSuccessMessage(null);
       }, 2500);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to change password. Please verify current password.');
+      setError(getErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }

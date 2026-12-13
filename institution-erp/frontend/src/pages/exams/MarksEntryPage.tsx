@@ -4,6 +4,7 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { examsApi, academicApi, dashboardApi } from '../../api/endpoints';
 import { useAuth } from '../../store/authContext';
 import { toast } from '../../utils/feedback';
+import { getErrorMessage } from '../../utils/errorMessage';
 import {
   Save,
   ArrowLeft,
@@ -157,7 +158,7 @@ export const MarksEntryPage: React.FC = () => {
       setTimeout(() => setSuccessMessage(null), 5000);
     },
     onError: (err: any) => {
-      const msg = err.response?.data?.message || err.response?.data?.detail || err.message;
+      const msg = getErrorMessage(err);
       toast.error(`Failed to save marks: ${msg}`);
     },
   });
