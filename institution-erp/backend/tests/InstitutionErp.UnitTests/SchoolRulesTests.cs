@@ -556,4 +556,161 @@ public class SchoolRulesTests
         result.Should().Contain("href='https://campuscore-one.vercel.app/reset-password?t=1'");
         result.Should().Contain("href=\"https://x.com/a\"").And.Contain("href=\"//cdn/x\"");
     }
+
+    // ── Dashboard headcounts ────────────────────────────────────────────────
+
+    private static Teacher AddStaffTeacher(ApplicationDbContext db, string code, TeacherStatus status = TeacherStatus.Active, bool userActive = true)
+    {
+        var user = new User { Email = $"t{Guid.NewGuid():N}@example.com", FirstName = "Ravi", LastName = code, PasswordHash = "x", IsActive = userActive };
+        var t = new Teacher { User = user, EmployeeCode = code, Status = status };
+        db.Teachers.Add(t);
+        db.SaveChanges();
+        return t;
+    }
+
+    private static Microsoft.Extensions.Caching.Memory.MemoryCache NewCache() =>
+        new(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+
+    private static async Task<AdminDashboardDto> AdminDashboard(ApplicationDbContext db, Microsoft.Extensions.Caching.Memory.IMemoryCache cache) =>
+        (AdminDashboardDto)((OkObjectResult)(await new DashboardController(db, User("HOD").Object, cache).GetAdminDashboard()).Result!).Value!;
+
+    [Fact]
+    public async Task Dashboard_CountsOnlyTeachersAndStudentsTheListsShow()
+    {
+        var c = NewCampus();
+        AddStaffTeacher(c.Db, "TCH-001");
+        var userGone = AddStaffTeacher(c.Db, "TCH-002");
+        AddStaffTeacher(c.Db, "TCH-003", userActive: false);
+        AddStaffTeacher(c.Db, "TCH-004", TeacherStatus.Resigned);
+        userGone.User.IsDeleted = true; // account deleted, profile row left behind
+        AddStudent(c.Db, c.ClassA, "1");
+        var studentGone = AddStudent(c.Db, c.ClassA, "2");
+        studentGone.User.IsDeleted = true;
+        AddStudent(c.Db, c.ClassB, "3", StudentStatus.Inactive);
+        await c.Db.SaveChangesAsync();
+
+        var dto = await AdminDashboard(c.Db, NewCache());
+
+        dto.TotalTeachers.Should().Be(1, "a teacher whose account was deleted or disabled is not on the Teachers list");
+        dto.TotalStudents.Should().Be(1);
+        dto.ClassWiseStrength.Single(x => x.ClassName == c.ClassA.FullName).StudentCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task DeletingAnAccount_RefreshesTheCachedDashboard()
+    {
+        var c = NewCampus();
+        var cache = NewCache();
+        var hod = AddHod(c.Db);
+        var teacher = AddStaffTeacher(c.Db, "TCH-001");
+        (await AdminDashboard(c.Db, cache)).TotalTeachers.Should().Be(1);
+
+        var result = await UsersController(c.Db, hod.Id, cache).DeleteUser(teacher.UserId);
+
+        result.Should().BeOfType<OkObjectResult>();
+        (await AdminDashboard(c.Db, cache)).TotalTeachers.Should().Be(0, "the 45s cache is cleared, not served stale");
+    }
+
+    // ── Staff & roles ───────────────────────────────────────────────────────
+
+    private static User AddHod(ApplicationDbContext db, bool alsoTeacher = false)
+    {
+        Role RoleNamed(string name) => db.Roles.Local.FirstOrDefault(r => r.Name == name)
+            ?? db.Roles.FirstOrDefault(r => r.Name == name)
+            ?? db.Roles.Add(new Role { Name = name }).Entity;
+        var user = new User { Email = $"h{Guid.NewGuid():N}@example.com", FirstName = "Head", LastName = "OfDept", PasswordHash = "x", IsActive = true };
+        user.UserRoles.Add(new UserRole { Role = RoleNamed("HOD") });
+        if (alsoTeacher) user.UserRoles.Add(new UserRole { Role = RoleNamed("Teacher") });
+        db.Users.Add(user);
+        db.SaveChanges();
+        return user;
+    }
+
+    private static UsersController UsersController(ApplicationDbContext db, Guid currentUserId, Microsoft.Extensions.Caching.Memory.IMemoryCache? cache = null) =>
+        new(db, new Mock<IPasswordHasher>().Object, new Mock<INotificationSender>().Object,
+            new Mock<IAuditLogService>().Object, User("HOD", currentUserId).Object, cache ?? NewCache());
+
+    [Fact]
+    public async Task DeletingATeachersAccount_SoftDeletesUserAndProfile_AndRevokesSessions()
+    {
+        var c = NewCampus();
+        var hod = AddHod(c.Db);
+        var teacher = AddStaffTeacher(c.Db, "TCH-001");
+        c.Db.TeacherAllocations.Add(new TeacherAllocation { TeacherId = teacher.Id, ClassRoomId = c.ClassA.Id, SubjectId = Guid.NewGuid() });
+        c.Db.RefreshTokens.Add(new RefreshToken { UserId = teacher.UserId, TokenHash = "h", ExpiresAt = DateTime.UtcNow.AddDays(1) });
+        c.Db.TrustedDevices.Add(new TrustedDevice { UserId = teacher.UserId, TokenHash = "d", ExpiresAt = DateTime.UtcNow.AddDays(1) });
+        await c.Db.SaveChangesAsync();
+
+        var result = await UsersController(c.Db, hod.Id).DeleteUser(teacher.UserId);
+
+        result.Should().BeOfType<OkObjectResult>();
+        var user = await c.Db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == teacher.UserId);
+        user.IsDeleted.Should().BeTrue();
+        user.IsActive.Should().BeFalse();
+        (await c.Db.Teachers.IgnoreQueryFilters().SingleAsync(t => t.Id == teacher.Id)).IsDeleted.Should().BeTrue();
+        (await c.Db.TeacherAllocations.CountAsync()).Should().Be(0);
+        (await c.Db.RefreshTokens.IgnoreQueryFilters().SingleAsync()).IsRevoked.Should().BeTrue();
+        (await c.Db.TrustedDevices.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task DeletingAStudentsAccount_AlsoDeletesTheStudentProfile()
+    {
+        var c = NewCampus();
+        var hod = AddHod(c.Db);
+        var student = AddStudent(c.Db, c.ClassA, "1");
+
+        var result = await UsersController(c.Db, hod.Id).DeleteUser(student.UserId);
+
+        result.Should().BeOfType<OkObjectResult>();
+        (await c.Db.Students.CountAsync()).Should().Be(0);
+        (await c.Db.Students.IgnoreQueryFilters().SingleAsync()).IsDeleted.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AnHod_CannotDeleteThemselves_OrTheLastActiveHod()
+    {
+        var c = NewCampus();
+        var me = AddHod(c.Db);
+        var other = AddHod(c.Db);
+
+        var self = await UsersController(c.Db, me.Id).DeleteUser(me.Id);
+        self.Should().BeOfType<BadRequestObjectResult>();
+        Message(self).Should().Contain("your own account");
+
+        (await UsersController(c.Db, me.Id).DeleteUser(other.Id)).Should().BeOfType<OkObjectResult>();
+
+        // Only "me" is left; a session of the now-deleted account must not be able to remove the last HOD.
+        var last = await UsersController(c.Db, other.Id).DeleteUser(me.Id);
+        last.Should().BeOfType<BadRequestObjectResult>();
+        Message(last).Should().Contain("last active HOD");
+        (await c.Db.Users.SingleAsync(u => u.Id == me.Id)).IsDeleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RemovingRoles_RefusesEmptyList_LastHod_AndYourOwnHodRole()
+    {
+        var c = NewCampus();
+        var me = AddHod(c.Db, alsoTeacher: true);
+        var other = AddHod(c.Db, alsoTeacher: true);
+        var controller = UsersController(c.Db, me.Id);
+
+        var empty = await controller.UpdateRoles(other.Id, new UpdateUserRolesRequest(new List<string>()));
+        empty.Should().BeOfType<BadRequestObjectResult>();
+
+        var own = await controller.UpdateRoles(me.Id, new UpdateUserRolesRequest(new List<string> { "Teacher" }));
+        own.Should().BeOfType<BadRequestObjectResult>();
+        Message(own).Should().Contain("your own account");
+
+        // Removing HOD from the other account is fine while "me" is still an HOD...
+        (await controller.UpdateRoles(other.Id, new UpdateUserRolesRequest(new List<string> { "Teacher" }))).Should().BeOfType<OkObjectResult>();
+
+        // ...but nobody can then strip the last HOD.
+        var last = await UsersController(c.Db, other.Id).UpdateRoles(me.Id, new UpdateUserRolesRequest(new List<string> { "Teacher" }));
+        last.Should().BeOfType<BadRequestObjectResult>();
+        Message(last).Should().Contain("last active HOD");
+
+        // Removing a non-HOD role is still allowed.
+        (await controller.UpdateRoles(me.Id, new UpdateUserRolesRequest(new List<string> { "HOD" }))).Should().BeOfType<OkObjectResult>();
+    }
 }

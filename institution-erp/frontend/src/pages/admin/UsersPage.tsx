@@ -4,13 +4,15 @@ import { adminApi } from '../../api/endpoints';
 import { User } from '../../types';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
-import { Shield, Plus, Search, CheckCircle, XCircle, Key, Filter, RefreshCw } from 'lucide-react';
+import { Shield, Plus, Search, CheckCircle, XCircle, Key, Filter, RefreshCw, Trash2, X } from 'lucide-react';
 import { getErrorMessage } from '../../utils/errorMessage';
+import { useAuth } from '../../store/authContext';
 
 const ALL_ROLES = ['HOD', 'Teacher'];
 
 export const UsersPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const { user: currentUser } = useAuth();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -19,6 +21,9 @@ export const UsersPage: React.FC = () => {
   // Password reset modal state
   const [resetModalUser, setResetModalUser] = useState<User | null>(null);
   const [newPassword, setNewPassword] = useState('');
+
+  // Delete account confirmation
+  const [deleteUserTarget, setDeleteUserTarget] = useState<User | null>(null);
 
   // Edit roles modal state
   const [editRolesUser, setEditRolesUser] = useState<User | null>(null);
@@ -93,6 +98,44 @@ export const UsersPage: React.FC = () => {
     },
   });
 
+  // Removing a single role (the × on a role chip)
+  const removeRoleMutation = useMutation({
+    mutationFn: ({ id, roles }: { id: string; roles: string[] }) =>
+      adminApi.updateUserRoles(id, roles),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users-list'] });
+    },
+    onError: (err: any) => {
+      alert(getErrorMessage(err));
+    },
+  });
+
+  const deleteUserMutation = useMutation({
+    mutationFn: (id: string) => adminApi.deleteUser(id),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['users-list'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+      setDeleteUserTarget(null);
+      alert(res?.message || 'Account deleted.');
+    },
+    onError: (err: any) => {
+      alert(getErrorMessage(err));
+    },
+  });
+
+  const nameOf = (u: User) => u.fullName || `${u.firstName} ${u.lastName}`.trim() || u.email;
+
+  const handleRemoveRole = (u: User, r: string) => {
+    const remaining = (u.roles || []).filter((x) => x !== r);
+    if (remaining.length === 0) {
+      alert(`${r} is the only role of ${nameOf(u)}. To remove it, delete the account instead.`);
+      return;
+    }
+    if (window.confirm(`Remove the ${r} role from ${nameOf(u)}?`)) {
+      removeRoleMutation.mutate({ id: u.id, roles: remaining });
+    }
+  };
+
   const handleOpenEditRoles = (user: User) => {
     setEditRolesUser(user);
     setSelectedRoles(user.roles ? [...user.roles] : []);
@@ -127,7 +170,7 @@ export const UsersPage: React.FC = () => {
           {row.roles?.map((r) => (
             <span
               key={r}
-              className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+              className={`inline-flex items-center rounded px-2 py-0.5 text-[10px] font-bold ${
                 r === 'HOD'
                   ? 'bg-purple-100 text-purple-800'
                   : r === 'Teacher'
@@ -136,6 +179,18 @@ export const UsersPage: React.FC = () => {
               }`}
             >
               {r}
+              {(row.roles?.length ?? 0) > 1 && (
+                <button
+                  type="button"
+                  onClick={() => handleRemoveRole(row, r)}
+                  disabled={removeRoleMutation.isPending}
+                  className="ml-1 rounded hover:bg-black/10 disabled:opacity-50"
+                  title={`Remove the ${r} role`}
+                  aria-label={`Remove the ${r} role from ${nameOf(row)}`}
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              )}
             </span>
           ))}
         </div>
@@ -181,6 +236,16 @@ export const UsersPage: React.FC = () => {
             <Key className="h-3 w-3" />
             Reset Key
           </button>
+          {row.id !== currentUser?.id && (
+            <button
+              onClick={() => setDeleteUserTarget(row)}
+              className="inline-flex items-center gap-1 rounded bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+              title="Delete this account"
+            >
+              <Trash2 className="h-3 w-3" />
+              Delete
+            </button>
+          )}
         </div>
       ),
     },
@@ -404,6 +469,44 @@ export const UsersPage: React.FC = () => {
                 className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 {updateRolesMutation.isPending ? 'Saving...' : 'Save Roles'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Delete Account Modal */}
+      {deleteUserTarget && (
+        <Modal
+          isOpen={!!deleteUserTarget}
+          onClose={() => setDeleteUserTarget(null)}
+          title="Delete account"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700">
+              Delete the account of <span className="font-bold">{nameOf(deleteUserTarget)}</span>{' '}
+              (<span className="font-mono">{deleteUserTarget.email}</span>)?
+            </p>
+            <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800">
+              They will be signed out and can no longer log in.
+              {deleteUserTarget.roles?.includes('Teacher') &&
+                ' Their teacher profile, class and subject allocations and timetable slots are removed too.'}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <button
+                type="button"
+                onClick={() => setDeleteUserTarget(null)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteUserMutation.isPending}
+                onClick={() => deleteUserMutation.mutate(deleteUserTarget.id)}
+                className="rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deleteUserMutation.isPending ? 'Deleting...' : 'Delete account'}
               </button>
             </div>
           </div>

@@ -7,6 +7,7 @@ using InstitutionErp.Application.DTOs;
 using InstitutionErp.Domain.Entities;
 using InstitutionErp.Domain.Enums;
 using InstitutionErp.Infrastructure.Persistence;
+using InstitutionErp.Api.Services;
 
 namespace InstitutionErp.Api.Controllers;
 
@@ -215,6 +216,7 @@ public class TeachersController : ControllerBase
                 {
                     await transaction.CommitAsync();
                 }
+                DashboardCache.Invalidate(HttpContext);
 
                 var credentialSlip = new CredentialSlipDto
                 {
@@ -363,6 +365,7 @@ public class TeachersController : ControllerBase
 
         await _db.SaveChangesAsync();
         await _auditLogService.LogAsync("UpdateTeacher", "Teacher", teacher.Id.ToString(), null, request);
+        DashboardCache.Invalidate(HttpContext);
 
         return Ok(new TeacherDto
         {
@@ -425,6 +428,7 @@ public class TeachersController : ControllerBase
         await _db.SaveChangesAsync();
 
         await _auditLogService.LogAsync("DeleteTeacher", "Teacher", id.ToString(), new { teacher.EmployeeCode, teacher.User?.FullName }, null);
+        DashboardCache.Invalidate(HttpContext);
 
         return Ok(new { message = $"Teacher {teacher.User?.FullName ?? teacher.EmployeeCode} successfully deactivated/deleted." });
     }

@@ -346,6 +346,7 @@ export const adminApi = {
     apiClient.put(`/users/${id}/roles`, { roles }).then(r => r.data),
   resetUserPassword: (id: string, newPassword: string) =>
     apiClient.put(`/users/${id}/reset-password`, { newPassword }).then(r => r.data),
+  deleteUser: (id: string) => apiClient.delete<{ message: string }>(`/users/${id}`).then(r => r.data),
   getAuditLogs: (params: { page?: number; pageSize?: number; action?: string; entity?: string; search?: string }) =>
     apiClient.get<T.PagedResult<T.AuditLog>>('/audit-logs', { params }).then(r => r.data),
 };

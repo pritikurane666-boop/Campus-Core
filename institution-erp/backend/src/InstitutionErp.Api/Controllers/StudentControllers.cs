@@ -362,6 +362,7 @@ public class StudentsController : ControllerBase
                 {
                     await transaction.CommitAsync();
                 }
+                DashboardCache.Invalidate(HttpContext);
 
                 var credentialSlip = new CredentialSlipDto
                 {
@@ -542,6 +543,7 @@ public class StudentsController : ControllerBase
             await FeeAssignment.SyncStudentsAsync(_db, new[] { student.Id });
         }
         await _auditLogService.LogAsync("UpdateStudent", "Student", student.Id.ToString(), null, request);
+        DashboardCache.Invalidate(HttpContext);
 
         return Ok(new { message = "Student updated successfully." });
     }
@@ -562,6 +564,7 @@ public class StudentsController : ControllerBase
 
         await _db.SaveChangesAsync();
         await _auditLogService.LogAsync("DeleteStudent", "Student", id.ToString());
+        DashboardCache.Invalidate(HttpContext);
 
         return Ok(new { message = "Student successfully deleted." });
     }

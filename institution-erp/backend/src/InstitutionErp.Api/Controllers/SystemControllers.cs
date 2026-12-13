@@ -276,14 +276,15 @@ public class DashboardController : ControllerBase
     [Authorize(Roles = "HOD")]
     public async Task<ActionResult<AdminDashboardDto>> GetAdminDashboard()
     {
-        const string cacheKey = "admin_dashboard_cache";
+        const string cacheKey = DashboardCache.AdminKey;
         if (_cache.TryGetValue(cacheKey, out AdminDashboardDto? cached) && cached != null)
         {
             return Ok(cached);
         }
 
-        var totalStudents = await _db.Students.CountAsync(s => s.Status == StudentStatus.Active);
-        var totalTeachers = await _db.Teachers.CountAsync(t => t.Status == TeacherStatus.Active);
+        // Same rules as the Students / Teachers lists: active profile, login account not deleted and active.
+        var totalStudents = await _db.Students.CountAsync(Headcount.IsCountedStudent);
+        var totalTeachers = await _db.Teachers.CountAsync(Headcount.IsCountedTeacher);
         var totalClasses = await _db.Classes.CountAsync();
 
         var today = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc);
@@ -341,7 +342,7 @@ public class DashboardController : ControllerBase
 
         // Class-wise strength
         var classStrength = await _db.Classes
-            .Select(c => new ClassStrengthDataPoint(c.FullName, c.Students.Count(s => s.Status == StudentStatus.Active)))
+            .Select(c => new ClassStrengthDataPoint(c.FullName, c.Students.AsQueryable().Count(Headcount.IsCountedStudent)))
             .AsNoTracking()
             .ToListAsync();
 
@@ -430,7 +431,7 @@ public class DashboardController : ControllerBase
     [Authorize(Roles = "HOD")]
     public async Task<ActionResult<AccountantDashboardDto>> GetAccountantDashboard()
     {
-        const string cacheKey = "accountant_dashboard_cache";
+        const string cacheKey = DashboardCache.AccountantKey;
         if (_cache.TryGetValue(cacheKey, out AccountantDashboardDto? cached) && cached != null)
         {
             return Ok(cached);

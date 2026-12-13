@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using InstitutionErp.Application.Common.Interfaces;
 using InstitutionErp.Application.Common.Models;
 using InstitutionErp.Application.Common.Utils;
@@ -8,6 +9,7 @@ using InstitutionErp.Application.DTOs;
 using InstitutionErp.Domain.Entities;
 using InstitutionErp.Domain.Enums;
 using InstitutionErp.Infrastructure.Persistence;
+using InstitutionErp.Api.Services;
 
 namespace InstitutionErp.Api.Controllers;
 
@@ -20,18 +22,31 @@ public class UsersController : ControllerBase
     private readonly IPasswordHasher _passwordHasher;
     private readonly INotificationSender _notificationSender;
     private readonly IAuditLogService _auditLogService;
+    private readonly ICurrentUserService _currentUserService;
+    private readonly IMemoryCache _cache;
 
     public UsersController(
         ApplicationDbContext db,
         IPasswordHasher passwordHasher,
         INotificationSender notificationSender,
-        IAuditLogService auditLogService)
+        IAuditLogService auditLogService,
+        ICurrentUserService currentUserService,
+        IMemoryCache cache)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _notificationSender = notificationSender;
         _auditLogService = auditLogService;
+        _currentUserService = currentUserService;
+        _cache = cache;
     }
+
+    private static bool IsHodRole(string role) => role.Equals("HOD", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Active HOD accounts other than the given one (soft-deleted users are hidden by the query filter).</summary>
+    private Task<int> CountOtherActiveHodsAsync(Guid exceptUserId) =>
+        _db.Users.CountAsync(u => u.Id != exceptUserId && u.IsActive &&
+                                  u.UserRoles.Any(ur => ur.Role.Name.ToLower() == "hod"));
 
     [HttpGet]
     public async Task<ActionResult<PagedResult<UserDto>>> GetUsers(
@@ -151,6 +166,7 @@ public class UsersController : ControllerBase
         await _db.SaveChangesAsync();
 
         await _auditLogService.LogAsync("UpdateUserStatus", "User", user.Id.ToString(), new { isActive = oldStatus }, new { isActive = user.IsActive });
+        DashboardCache.Invalidate(_cache);
 
         return Ok(new { message = $"User status updated to {(user.IsActive ? "Active" : "Inactive")}." });
     }
@@ -247,13 +263,29 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = "Cannot modify roles of a student user." });
         }
 
-        if (request.Roles == null || request.Roles.Count == 0 ||
-            request.Roles.Any(r => !r.Equals("HOD", StringComparison.OrdinalIgnoreCase) && !r.Equals("Teacher", StringComparison.OrdinalIgnoreCase)))
+        if (request.Roles == null || request.Roles.Count == 0)
+        {
+            return BadRequest(new { message = "An account needs at least one role. To remove the last role, delete the account instead." });
+        }
+
+        if (request.Roles.Any(r => !r.Equals("HOD", StringComparison.OrdinalIgnoreCase) && !r.Equals("Teacher", StringComparison.OrdinalIgnoreCase)))
         {
             return BadRequest(new { message = "Only HOD and Teacher roles can be assigned." });
         }
 
         var oldRoles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
+        var removingHod = oldRoles.Any(IsHodRole) && !request.Roles.Any(IsHodRole);
+        if (removingHod)
+        {
+            if (user.Id == _currentUserService.UserId)
+            {
+                return BadRequest(new { message = "You cannot remove the HOD role from your own account." });
+            }
+            if (user.IsActive && await CountOtherActiveHodsAsync(user.Id) == 0)
+            {
+                return BadRequest(new { message = "This is the last active HOD. Give another account the HOD role first." });
+            }
+        }
 
         var allRoles = await _db.Roles.ToListAsync();
         _db.UserRoles.RemoveRange(user.UserRoles);
@@ -270,7 +302,69 @@ public class UsersController : ControllerBase
         await _db.SaveChangesAsync();
 
         await _auditLogService.LogAsync("UpdateUserRoles", "User", user.Id.ToString(), new { roles = oldRoles }, new { roles = request.Roles });
+        DashboardCache.Invalidate(_cache);
 
         return Ok(new { message = "User roles successfully updated.", roles = request.Roles });
+    }
+
+    /// <summary>
+    /// Deletes a whole account (soft delete): the login stops working, sessions and trusted devices
+    /// are revoked, and a Teacher or Student profile is removed the same way the Teachers/Students pages do it.
+    /// </summary>
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteUser(Guid id)
+    {
+        var user = await _db.Users
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .FirstOrDefaultAsync(u => u.Id == id);
+        if (user == null) return NotFound(new { message = "Account not found." });
+
+        if (user.Id == _currentUserService.UserId)
+        {
+            return BadRequest(new { message = "You cannot delete your own account." });
+        }
+
+        var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
+        if (roles.Any(IsHodRole) && user.IsActive && await CountOtherActiveHodsAsync(user.Id) == 0)
+        {
+            return BadRequest(new { message = "This is the last active HOD and cannot be deleted." });
+        }
+
+        // Teacher profile: same clean-up as TeachersController.DeleteTeacher.
+        var teacher = await _db.Teachers
+            .Include(t => t.Allocations)
+            .FirstOrDefaultAsync(t => t.UserId == user.Id);
+        if (teacher != null)
+        {
+            var timetable = await _db.TimetableEntries.Where(t => t.TeacherId == teacher.Id).ToListAsync();
+            _db.TimetableEntries.RemoveRange(timetable);
+            _db.TeacherAllocations.RemoveRange(teacher.Allocations);
+            _db.Teachers.Remove(teacher); // soft delete via SaveChanges
+        }
+
+        // Student profile: same as StudentsController.Delete.
+        var student = await _db.Students.FirstOrDefaultAsync(s => s.UserId == user.Id);
+        if (student != null)
+        {
+            student.IsDeleted = true;
+        }
+
+        user.IsActive = false;
+        user.IsDeleted = true;
+        user.PasswordResetToken = null;
+        user.PasswordResetTokenExpires = null;
+
+        var refreshTokens = await _db.RefreshTokens.Where(rt => rt.UserId == user.Id && !rt.IsRevoked).ToListAsync();
+        foreach (var rt in refreshTokens) rt.IsRevoked = true;
+
+        _db.TrustedDevices.RemoveRange(await _db.TrustedDevices.Where(d => d.UserId == user.Id).ToListAsync());
+
+        await _db.SaveChangesAsync();
+
+        await _auditLogService.LogAsync("DeleteUser", "User", user.Id.ToString(),
+            new { email = user.Email, name = user.FullName, roles, teacherId = teacher?.Id, studentId = student?.Id }, null);
+        DashboardCache.Invalidate(_cache);
+
+        return Ok(new { message = $"{user.FullName} ({user.Email}) has been deleted." });
     }
 }

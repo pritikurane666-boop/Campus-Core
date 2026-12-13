@@ -635,6 +635,7 @@ public class AdmissionsController : ControllerBase
             {
                 await transaction.CommitAsync();
             }
+            DashboardCache.Invalidate(HttpContext);
 
             CredentialSlipDto? credentialSlip = null;
             if (generatedPassword != null && createdUserId.HasValue)
@@ -715,6 +716,7 @@ public class AdmissionsController : ControllerBase
             new { ReferenceNumber = refNumber, FullName = fullName, admission.Email, admission.Status },
             null
         );
+        DashboardCache.Invalidate(HttpContext);
 
         return Ok(new { message = $"Admission application {refNumber} ({fullName}) deleted successfully." });
     }
