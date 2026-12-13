@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../store/authContext';
 import { Skeleton } from '../../components/common/Skeleton';
+import { getErrorMessage } from '../../utils/errorMessage';
 
 export const MarkAttendancePage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -26,7 +27,8 @@ export const MarkAttendancePage: React.FC = () => {
   const initialClassId = searchParams.get('classId') || '';
 
   const [selectedClassId, setSelectedClassId] = useState(initialClassId);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
+  const [todayIso] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(todayIso);
   const [viewStyle, setViewStyle] = useState<'cards' | 'table'>('cards');
   const [isEditing, setIsEditing] = useState(false);
   const [attendanceRecords, setAttendanceRecords] = useState<
@@ -112,7 +114,7 @@ export const MarkAttendancePage: React.FC = () => {
       setTimeout(() => setSuccessMessage(null), 5000);
     },
     onError: (err: any) => {
-      alert(`Failed to save attendance: ${err.response?.data?.detail || err.message}`);
+      alert(`Failed to save attendance: ${getErrorMessage(err)}`);
     },
   });
 
@@ -392,6 +394,7 @@ export const MarkAttendancePage: React.FC = () => {
             <input
               type="date"
               value={selectedDate}
+              max={todayIso}
               onChange={(e) => setSelectedDate(e.target.value)}
               className="w-full rounded-lg border border-slate-300 p-2 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
             />

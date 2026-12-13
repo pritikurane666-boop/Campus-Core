@@ -138,6 +138,10 @@ export const teachersApi = {
     apiClient.delete(teacherId ? `/teachers/${teacherId}/allocations/${allocationId}` : `/teachers/allocations/${allocationId}`).then(r => r.data),
   getAttendance: (date?: string) => apiClient.get<any[]>('/teacher-attendance', { params: { date } }).then(r => r.data),
   markAttendance: (data: any) => apiClient.post('/teacher-attendance', data).then(r => r.data),
+  getAttendanceDay: (date: string) =>
+    apiClient.get<T.TeacherDayAttendance[]>('/teacher-attendance/day', { params: { date } }).then(r => r.data),
+  getAttendanceSummary: (from: string, to: string) =>
+    apiClient.get<T.TeacherAttendanceSummary[]>('/teacher-attendance/summary', { params: { from, to } }).then(r => r.data),
 };
 
 export const academicApi = {
@@ -200,6 +204,8 @@ export const attendanceApi = {
     apiClient.get<T.ClassAttendanceSummary>(`/attendance/class/${classId}`, { params: { date } }).then(r => r.data),
   getStudentSummary: (studentId: string) =>
     apiClient.get<T.StudentAttendanceSummary>(`/attendance/student/${studentId}/summary`).then(r => r.data),
+  getOverview: (date: string) =>
+    apiClient.get<T.ClassAttendanceOverview[]>('/attendance/overview', { params: { date } }).then(r => r.data),
   getLowAttendance: (classId?: string) =>
     apiClient.get<T.StudentAttendanceSummary[]>('/attendance/low-attendance', { params: { classId } }).then(r => r.data),
 };

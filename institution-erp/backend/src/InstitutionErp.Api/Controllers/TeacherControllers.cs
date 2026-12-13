@@ -891,6 +891,96 @@ public class TeacherAttendanceController : ControllerBase
         return Ok(records);
     }
 
+    /// <summary>
+    /// HOD view: every current teacher with their attendance status for one date (null status = not marked).
+    /// </summary>
+    [HttpGet("day")]
+    [Authorize(Roles = "HOD")]
+    public async Task<ActionResult<List<TeacherDayAttendanceDto>>> GetDay([FromQuery] DateTime? date)
+    {
+        var targetDate = DateTime.SpecifyKind((date ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
+        var nextDate = targetDate.AddDays(1);
+
+        var dayRecords = await _db.TeacherAttendances.AsNoTracking()
+            .Where(a => a.Date >= targetDate && a.Date < nextDate)
+            .ToListAsync();
+        var markedIds = dayRecords.Select(a => a.TeacherId).ToList();
+
+        var teachers = await _db.Teachers.AsNoTracking()
+            .Include(t => t.User)
+            .Where(t => t.Status != TeacherStatus.Resigned || markedIds.Contains(t.Id))
+            .OrderBy(t => t.EmployeeCode)
+            .ToListAsync();
+
+        var rows = teachers.Select(t =>
+        {
+            var rec = dayRecords.FirstOrDefault(a => a.TeacherId == t.Id);
+            return new TeacherDayAttendanceDto
+            {
+                TeacherId = t.Id,
+                EmployeeCode = t.EmployeeCode,
+                TeacherName = t.User?.FullName ?? "Teacher",
+                Specialization = t.Specialization,
+                Date = targetDate,
+                Status = rec?.Status,
+                Remarks = rec?.Remarks
+            };
+        }).ToList();
+
+        return Ok(rows);
+    }
+
+    /// <summary>
+    /// HOD view: per-teacher totals over a date range (default: the last 30 days up to today).
+    /// AttendancePercentage counts Present + Late out of the days that were marked.
+    /// </summary>
+    [HttpGet("summary")]
+    [Authorize(Roles = "HOD")]
+    public async Task<ActionResult<List<TeacherAttendanceSummaryDto>>> GetSummary([FromQuery] DateTime? from, [FromQuery] DateTime? to)
+    {
+        var toDate = DateTime.SpecifyKind((to ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
+        var fromDate = DateTime.SpecifyKind((from ?? toDate.AddDays(-29)).Date, DateTimeKind.Utc);
+        if (fromDate > toDate)
+        {
+            return BadRequest(new { message = "The start date must be on or before the end date." });
+        }
+        var end = toDate.AddDays(1);
+
+        var records = await _db.TeacherAttendances.AsNoTracking()
+            .Where(a => a.Date >= fromDate && a.Date < end)
+            .ToListAsync();
+        var markedIds = records.Select(a => a.TeacherId).Distinct().ToList();
+
+        var teachers = await _db.Teachers.AsNoTracking()
+            .Include(t => t.User)
+            .Where(t => t.Status != TeacherStatus.Resigned || markedIds.Contains(t.Id))
+            .OrderBy(t => t.EmployeeCode)
+            .ToListAsync();
+
+        var rows = teachers.Select(t =>
+        {
+            var mine = records.Where(a => a.TeacherId == t.Id).ToList();
+            var present = mine.Count(a => a.Status == AttendanceStatus.Present);
+            var late = mine.Count(a => a.Status == AttendanceStatus.Late);
+            return new TeacherAttendanceSummaryDto
+            {
+                TeacherId = t.Id,
+                EmployeeCode = t.EmployeeCode,
+                TeacherName = t.User?.FullName ?? "Teacher",
+                From = fromDate,
+                To = toDate,
+                MarkedDays = mine.Count,
+                PresentDays = present,
+                AbsentDays = mine.Count(a => a.Status == AttendanceStatus.Absent),
+                LateDays = late,
+                LeaveDays = mine.Count(a => a.Status == AttendanceStatus.Leave),
+                AttendancePercentage = mine.Count > 0 ? Math.Round((decimal)(present + late) / mine.Count * 100, 1) : 0
+            };
+        }).ToList();
+
+        return Ok(rows);
+    }
+
     [HttpPost]
     [Authorize(Roles = "HOD")]
     public async Task<IActionResult> Mark([FromBody] MarkTeacherAttendanceRequest request)

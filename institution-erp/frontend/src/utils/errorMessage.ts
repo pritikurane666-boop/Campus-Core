@@ -59,6 +59,9 @@ export function getErrorMessage(error: unknown): string {
       }
 
       if (status === 403) {
+        if (rawMsg && isSafeMessage(rawMsg)) {
+          return rawMsg;
+        }
         return 'You do not have permission to perform this action.';
       }
 

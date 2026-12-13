@@ -55,3 +55,23 @@ public class ClassAttendanceSummaryDto
     public bool IsMarked { get; set; }
     public List<AttendanceRecordDto> Records { get; set; } = new();
 }
+
+/// <summary>
+/// One class on one day, for the HOD's attendance overview. PresentCount is students marked Present only
+/// (Late is counted separately); PresentPercentage counts Present + Late out of the students marked.
+/// </summary>
+public class ClassAttendanceOverviewDto
+{
+    public Guid ClassRoomId { get; set; }
+    public string ClassName { get; set; } = string.Empty;
+    public DateTime Date { get; set; }
+    public int TotalStudents { get; set; }
+    public int MarkedCount { get; set; }
+    public int PresentCount { get; set; }
+    public int AbsentCount { get; set; }
+    public int LateCount { get; set; }
+    public int LeaveCount { get; set; }
+    public decimal PresentPercentage { get; set; }
+    public bool IsMarked { get; set; }
+    public string? MarkedBy { get; set; }
+}

@@ -25,7 +25,7 @@ import { StudentsListPage } from '../pages/students/StudentsListPage';
 import { TeachersListPage } from '../pages/teachers/TeachersListPage';
 import { ClassesPage } from '../pages/academics/ClassesPage';
 import { TimetablePage } from '../pages/academics/TimetablePage';
-import { MarkAttendancePage } from '../pages/attendance/MarkAttendancePage';
+import { AttendancePage } from '../pages/attendance/AttendancePage';
 import { ExamsListPage } from '../pages/exams/ExamsListPage';
 import { MarksEntryPage } from '../pages/exams/MarksEntryPage';
 import { ResultsViewPage } from '../pages/exams/ResultsViewPage';
@@ -117,9 +117,9 @@ export const AppRoutes: React.FC = () => {
 
         {/* Staff Operations (HOD & Teachers) */}
         <Route path="/classes" element={<StaffOnly><ClassesPage /></StaffOnly>} />
-        <Route path="/attendance" element={<StaffOnly><MarkAttendancePage /></StaffOnly>} />
-        <Route path="/attendance/mark" element={<StaffOnly><MarkAttendancePage /></StaffOnly>} />
-        <Route path="/attendance/low" element={<StaffOnly><MarkAttendancePage /></StaffOnly>} />
+        <Route path="/attendance" element={<StaffOnly><AttendancePage /></StaffOnly>} />
+        <Route path="/attendance/mark" element={<StaffOnly><AttendancePage /></StaffOnly>} />
+        <Route path="/attendance/low" element={<StaffOnly><AttendancePage /></StaffOnly>} />
         <Route path="/exams/marks" element={<StaffOnly><MarksEntryPage /></StaffOnly>} />
         <Route path="/exams/results" element={<StaffOnly><ResultsViewPage /></StaffOnly>} />
 

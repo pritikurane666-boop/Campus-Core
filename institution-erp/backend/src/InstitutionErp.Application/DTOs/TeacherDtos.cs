@@ -98,6 +98,32 @@ public class TeacherAttendanceDto
     public string? Remarks { get; set; }
 }
 
+public class TeacherDayAttendanceDto
+{
+    public Guid TeacherId { get; set; }
+    public string EmployeeCode { get; set; } = string.Empty;
+    public string TeacherName { get; set; } = string.Empty;
+    public string Specialization { get; set; } = string.Empty;
+    public DateTime Date { get; set; }
+    public AttendanceStatus? Status { get; set; }
+    public string? Remarks { get; set; }
+}
+
+public class TeacherAttendanceSummaryDto
+{
+    public Guid TeacherId { get; set; }
+    public string EmployeeCode { get; set; } = string.Empty;
+    public string TeacherName { get; set; } = string.Empty;
+    public DateTime From { get; set; }
+    public DateTime To { get; set; }
+    public int MarkedDays { get; set; }
+    public int PresentDays { get; set; }
+    public int AbsentDays { get; set; }
+    public int LateDays { get; set; }
+    public int LeaveDays { get; set; }
+    public decimal AttendancePercentage { get; set; }
+}
+
 public record MarkTeacherAttendanceRequest(Guid TeacherId, DateTime Date, AttendanceStatus Status, string? Remarks);
 
 public record ResetTeacherPasswordRequest(string? NewPassword = null);

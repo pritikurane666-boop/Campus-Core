@@ -338,15 +338,180 @@ public class SchoolRulesTests
 
     // ── Attendance & dashboards ─────────────────────────────────────────────
 
+    private static AttendanceController AttendanceCtl(ApplicationDbContext db, string role, Guid? userId = null) =>
+        new(db, new Mock<INotificationSender>().Object, new Mock<IAuditLogService>().Object, User(role, userId).Object);
+
+    private static Teacher AddTeacher(ApplicationDbContext db, string code, ClassRoom? allocatedTo = null, TeacherStatus status = TeacherStatus.Active)
+    {
+        var user = new User { Email = $"t{Guid.NewGuid():N}@example.com", FirstName = "Ravi", LastName = code, PasswordHash = "x", IsActive = true };
+        var t = new Teacher { User = user, EmployeeCode = code, Specialization = "Maths", Status = status };
+        db.Teachers.Add(t);
+        if (allocatedTo != null)
+        {
+            var subject = new Subject { Name = "Maths " + code, Code = "M" + code };
+            db.Add(subject);
+            db.TeacherAllocations.Add(new TeacherAllocation { Teacher = t, ClassRoomId = allocatedTo.Id, Subject = subject });
+        }
+        db.SaveChanges();
+        return t;
+    }
+
+    private static BulkMarkAttendanceRequest Roll(Guid classId, DateTime date, params (Student s, AttendanceStatus st)[] rows) =>
+        new(classId, date, rows.Select(r => new MarkAttendanceItem(r.s.Id, r.st, null)).ToList());
+
     [Fact]
-    public async Task Attendance_CannotBeMarkedForAFutureDate_EvenByHod()
+    public async Task Attendance_CannotBeMarkedForAFutureDate_EvenByAnAllocatedTeacher()
     {
         var c = NewCampus();
-        var controller = new AttendanceController(c.Db, new Mock<INotificationSender>().Object, new Mock<IAuditLogService>().Object, User("HOD").Object);
+        var s1 = AddStudent(c.Db, c.ClassA, "1");
+        var teacher = AddTeacher(c.Db, "T1", c.ClassA);
 
-        var result = await controller.MarkAttendance(new BulkMarkAttendanceRequest(c.ClassA.Id, DateTime.UtcNow.AddDays(2), new()));
+        var result = await AttendanceCtl(c.Db, "Teacher", teacher.UserId)
+            .MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow.AddDays(2), (s1, AttendanceStatus.Present)));
 
         result.Should().BeOfType<BadRequestObjectResult>();
+        (await c.Db.Attendances.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Hod_CannotMarkStudentAttendance_GetsAClear403()
+    {
+        var c = NewCampus();
+        var s1 = AddStudent(c.Db, c.ClassA, "1");
+
+        var result = await AttendanceCtl(c.Db, "HOD").MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow, (s1, AttendanceStatus.Present)));
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(403);
+        Message(result).Should().Contain("only teachers mark it");
+        (await c.Db.Attendances.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AllocatedTeacher_CanMarkToday_ButNotAPastDay()
+    {
+        var c = NewCampus();
+        var s1 = AddStudent(c.Db, c.ClassA, "1");
+        var s2 = AddStudent(c.Db, c.ClassA, "2");
+        var teacher = AddTeacher(c.Db, "T1", c.ClassA);
+        var ctl = AttendanceCtl(c.Db, "Teacher", teacher.UserId);
+
+        var today = await ctl.MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow, (s1, AttendanceStatus.Present), (s2, AttendanceStatus.Absent)));
+        var yesterday = await ctl.MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow.AddDays(-1), (s1, AttendanceStatus.Present)));
+
+        today.Should().BeOfType<OkObjectResult>();
+        yesterday.Should().BeOfType<BadRequestObjectResult>();
+        (await c.Db.Attendances.CountAsync()).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task UnallocatedTeacher_CannotMarkAnotherClass()
+    {
+        var c = NewCampus();
+        var s1 = AddStudent(c.Db, c.ClassA, "1");
+        var teacher = AddTeacher(c.Db, "T1", c.ClassB);
+
+        var result = await AttendanceCtl(c.Db, "Teacher", teacher.UserId)
+            .MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow, (s1, AttendanceStatus.Present)));
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(403);
+        (await c.Db.Attendances.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task HodOverview_ShowsEveryClassWithCorrectNumbers_AndWhoMarkedIt()
+    {
+        var c = NewCampus();
+        var s1 = AddStudent(c.Db, c.ClassA, "1");
+        var s2 = AddStudent(c.Db, c.ClassA, "2");
+        var s3 = AddStudent(c.Db, c.ClassA, "3");
+        var s4 = AddStudent(c.Db, c.ClassA, "4");
+        AddStudent(c.Db, c.ClassA, "5", StudentStatus.Inactive);
+        AddStudent(c.Db, c.ClassB, "6");
+        var teacher = AddTeacher(c.Db, "T1", c.ClassA);
+        var teacherUser = await c.Db.Users.FirstAsync(u => u.Id == teacher.UserId);
+        var teacherUserMock = User("Teacher", teacher.UserId);
+        teacherUserMock.Setup(m => m.Email).Returns(teacherUser.Email);
+        var teacherCtl = new AttendanceController(c.Db, new Mock<INotificationSender>().Object, new Mock<IAuditLogService>().Object, teacherUserMock.Object);
+        await teacherCtl.MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow,
+            (s1, AttendanceStatus.Present), (s2, AttendanceStatus.Absent), (s3, AttendanceStatus.Late), (s4, AttendanceStatus.Leave)));
+
+        var result = await AttendanceCtl(c.Db, "HOD").GetOverview(DateTime.UtcNow);
+        var rows = (List<ClassAttendanceOverviewDto>)((OkObjectResult)result.Result!).Value!;
+
+        rows.Should().HaveCount(2);
+        var a = rows.Single(r => r.ClassRoomId == c.ClassA.Id);
+        a.TotalStudents.Should().Be(4, "the inactive student is not counted");
+        a.IsMarked.Should().BeTrue();
+        (a.PresentCount, a.AbsentCount, a.LateCount, a.LeaveCount).Should().Be((1, 1, 1, 1));
+        a.PresentPercentage.Should().Be(50.0m, "present + late out of four marked");
+        a.MarkedBy.Should().Be("Ravi T1");
+
+        var b = rows.Single(r => r.ClassRoomId == c.ClassB.Id);
+        b.IsMarked.Should().BeFalse();
+        b.TotalStudents.Should().Be(1);
+        (b.PresentCount, b.PresentPercentage, b.MarkedBy).Should().Be((0, 0m, (string?)null));
+    }
+
+    [Fact]
+    public async Task Hod_CanOpenAnyClassSheet_AndAnUnmarkedDayShowsNoInventedPresents()
+    {
+        var c = NewCampus();
+        AddStudent(c.Db, c.ClassA, "1");
+        AddStudent(c.Db, c.ClassA, "2");
+
+        var result = await AttendanceCtl(c.Db, "HOD").GetClassAttendance(c.ClassA.Id, DateTime.UtcNow);
+        var sheet = (ClassAttendanceSummaryDto)((OkObjectResult)result.Result!).Value!;
+
+        sheet.IsMarked.Should().BeFalse();
+        sheet.TotalStudents.Should().Be(2);
+        sheet.PresentCount.Should().Be(0);
+        sheet.Records.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Hod_CanSeeAStudentsAttendanceSummary()
+    {
+        var c = NewCampus();
+        var s1 = AddStudent(c.Db, c.ClassA, "1");
+        c.Db.Attendances.AddRange(
+            new Attendance { StudentId = s1.Id, ClassRoomId = c.ClassA.Id, Date = DateTime.UtcNow.Date.AddDays(-2), Status = AttendanceStatus.Present },
+            new Attendance { StudentId = s1.Id, ClassRoomId = c.ClassA.Id, Date = DateTime.UtcNow.Date.AddDays(-1), Status = AttendanceStatus.Absent });
+        await c.Db.SaveChangesAsync();
+
+        var result = await AttendanceCtl(c.Db, "HOD").GetStudentSummary(s1.Id);
+        var summary = (StudentAttendanceSummaryDto)((OkObjectResult)result.Result!).Value!;
+
+        (summary.TotalDays, summary.PresentDays, summary.AbsentDays, summary.AttendancePercentage).Should().Be((2, 1, 1, 50.0m));
+    }
+
+    [Fact]
+    public async Task HodTeacherAttendance_ShowsEveryTeacherForTheDay_AndARangeSummary()
+    {
+        var c = NewCampus();
+        var t1 = AddTeacher(c.Db, "T1");
+        var t2 = AddTeacher(c.Db, "T2");
+        AddTeacher(c.Db, "T3", status: TeacherStatus.Resigned);
+        var today = DateTime.UtcNow.Date;
+        c.Db.TeacherAttendances.AddRange(
+            new TeacherAttendance { TeacherId = t1.Id, Date = today, Status = AttendanceStatus.Present },
+            new TeacherAttendance { TeacherId = t1.Id, Date = today.AddDays(-1), Status = AttendanceStatus.Absent },
+            new TeacherAttendance { TeacherId = t1.Id, Date = today.AddDays(-2), Status = AttendanceStatus.Late },
+            new TeacherAttendance { TeacherId = t1.Id, Date = today.AddDays(-3), Status = AttendanceStatus.Leave },
+            new TeacherAttendance { TeacherId = t1.Id, Date = today.AddDays(-60), Status = AttendanceStatus.Absent });
+        await c.Db.SaveChangesAsync();
+        var ctl = new TeacherAttendanceController(c.Db, new Mock<IAuditLogService>().Object);
+
+        var day = (List<TeacherDayAttendanceDto>)((OkObjectResult)(await ctl.GetDay(today)).Result!).Value!;
+        var summary = (List<TeacherAttendanceSummaryDto>)((OkObjectResult)(await ctl.GetSummary(today.AddDays(-6), today)).Result!).Value!;
+
+        day.Select(d => d.EmployeeCode).Should().Equal("T1", "T2");
+        day.Single(d => d.TeacherId == t1.Id).Status.Should().Be(AttendanceStatus.Present);
+        day.Single(d => d.TeacherId == t2.Id).Status.Should().BeNull("not marked is not the same as present");
+
+        var s1 = summary.Single(s => s.TeacherId == t1.Id);
+        (s1.MarkedDays, s1.PresentDays, s1.AbsentDays, s1.LateDays, s1.LeaveDays).Should().Be((4, 1, 1, 1, 1));
+        s1.AttendancePercentage.Should().Be(50.0m);
+        summary.Single(s => s.TeacherId == t2.Id).MarkedDays.Should().Be(0);
     }
 
     [Fact]

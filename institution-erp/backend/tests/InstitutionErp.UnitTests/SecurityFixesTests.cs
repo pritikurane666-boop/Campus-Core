@@ -217,6 +217,9 @@ public class SecurityFixesTests
     [Theory]
     [InlineData(typeof(ClassesController), "GetClassStudents", "HOD,Teacher")]
     [InlineData(typeof(TeacherAttendanceController), "GetAttendance", "HOD")]
+    [InlineData(typeof(TeacherAttendanceController), "GetDay", "HOD")]
+    [InlineData(typeof(TeacherAttendanceController), "GetSummary", "HOD")]
+    [InlineData(typeof(AttendanceController), "GetOverview", "HOD")]
     [InlineData(typeof(FeesController), "CreateOnlineOrder", "HOD,Student")]
     public void SensitiveEndpoints_RequireRoles(Type controller, string method, string roles)
     {

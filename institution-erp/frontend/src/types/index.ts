@@ -288,6 +288,47 @@ export interface ClassAttendanceSummary {
   records: AttendanceRecord[];
 }
 
+export type AttendanceStatusName = 'Present' | 'Absent' | 'Late' | 'Leave';
+
+export interface ClassAttendanceOverview {
+  classRoomId: string;
+  className: string;
+  date: string;
+  totalStudents: number;
+  markedCount: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  leaveCount: number;
+  presentPercentage: number;
+  isMarked: boolean;
+  markedBy?: string | null;
+}
+
+export interface TeacherDayAttendance {
+  teacherId: string;
+  employeeCode: string;
+  teacherName: string;
+  specialization: string;
+  date: string;
+  status?: AttendanceStatusName | null;
+  remarks?: string | null;
+}
+
+export interface TeacherAttendanceSummary {
+  teacherId: string;
+  employeeCode: string;
+  teacherName: string;
+  from: string;
+  to: string;
+  markedDays: number;
+  presentDays: number;
+  absentDays: number;
+  lateDays: number;
+  leaveDays: number;
+  attendancePercentage: number;
+}
+
 export interface StudentAttendanceSummary {
   studentId: string;
   studentName: string;

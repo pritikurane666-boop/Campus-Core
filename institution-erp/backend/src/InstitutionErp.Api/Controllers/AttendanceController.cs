@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using InstitutionErp.Application.Common.Interfaces;
@@ -31,38 +32,41 @@ public class AttendanceController : ControllerBase
         _currentUserService = currentUserService;
     }
 
+    public const string HodCannotMarkMessage = "HOD can view attendance; only teachers mark it.";
+
     [HttpPost("mark")]
     [Authorize(Roles = "HOD,Teacher")]
     public async Task<IActionResult> MarkAttendance([FromBody] BulkMarkAttendanceRequest request)
     {
+        // Only teachers mark student attendance. The HOD can view every class but never writes it.
+        if (!_currentUserService.IsInRole("Teacher"))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = HodCannotMarkMessage });
+        }
+
         var targetDate = DateTime.SpecifyKind(request.Date.Date, DateTimeKind.Utc);
         var nextDate = targetDate.AddDays(1);
         var today = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc);
-
-        var isAdmin = _currentUserService.IsInRole("HOD");
 
         if (targetDate > today)
         {
             return BadRequest(new { message = "Attendance cannot be marked for a future date." });
         }
 
-        // Teacher can only edit the same day
-        if (!isAdmin && targetDate != today)
+        // Teachers can only mark or edit the same day
+        if (targetDate != today)
         {
-            return BadRequest(new { message = "Attendance can only be marked or edited on the same day. Please contact administrator for past date corrections." });
+            return BadRequest(new { message = "Attendance can only be marked or edited on the same day." });
         }
 
-        // Teacher resource-level check: verify teacher is allocated to class or is class teacher
-        if (_currentUserService.IsInRole("Teacher") && !isAdmin)
-        {
-            var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
-            if (teacher == null) return Unauthorized();
+        // The teacher must be allocated to this class
+        var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
+        if (teacher == null) return Unauthorized();
 
-            var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == request.ClassRoomId && !a.IsDeleted);
-            if (!isAllocated)
-            {
-                return Forbid("You are not allocated to this class.");
-            }
+        var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == request.ClassRoomId && !a.IsDeleted);
+        if (!isAllocated)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "You are not allocated to this class." });
         }
 
         var classStudents = await _db.Students
@@ -167,12 +171,12 @@ public class AttendanceController : ControllerBase
             var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == classId && !a.IsDeleted);
             if (!isAllocated)
             {
-                return Forbid("You are not allocated to this class.");
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "You are not allocated to this class." });
             }
         }
         else
         {
-            return Forbid("Only administrators and assigned teachers can view class attendance sheets.");
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only the HOD and assigned teachers can view class attendance sheets." });
         }
 
         var students = await _db.Students
@@ -201,10 +205,13 @@ public class AttendanceController : ControllerBase
             };
         }).ToList();
 
-        var presentCount = records.Count(r => r.Status == AttendanceStatus.Present || r.Status == AttendanceStatus.Late);
-        var absentCount = records.Count(r => r.Status == AttendanceStatus.Absent);
-        var lateCount = records.Count(r => r.Status == AttendanceStatus.Late);
-        var leaveCount = records.Count(r => r.Status == AttendanceStatus.Leave);
+        // Count only what was actually recorded, so an unmarked day shows zeros instead of "everyone present".
+        var activeIds = students.Select(s => s.Id).ToHashSet();
+        var recorded = attendances.Where(a => activeIds.Contains(a.StudentId)).ToList();
+        var presentCount = recorded.Count(r => r.Status == AttendanceStatus.Present || r.Status == AttendanceStatus.Late);
+        var absentCount = recorded.Count(r => r.Status == AttendanceStatus.Absent);
+        var lateCount = recorded.Count(r => r.Status == AttendanceStatus.Late);
+        var leaveCount = recorded.Count(r => r.Status == AttendanceStatus.Leave);
 
         var isMarked = attendances.Count > 0;
 
@@ -222,6 +229,81 @@ public class AttendanceController : ControllerBase
             IsMarked = isMarked,
             Records = records
         });
+    }
+
+    /// <summary>
+    /// HOD view: one row per class for a date, with how many students were present, absent, late or on leave,
+    /// whether the class teacher marked attendance that day and who marked it.
+    /// </summary>
+    [HttpGet("overview")]
+    [Authorize(Roles = "HOD")]
+    public async Task<ActionResult<List<ClassAttendanceOverviewDto>>> GetOverview([FromQuery] DateTime? date)
+    {
+        var targetDate = DateTime.SpecifyKind((date ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
+        var nextDate = targetDate.AddDays(1);
+
+        var classes = await _db.Classes.AsNoTracking().ToListAsync();
+
+        var activeStudents = await _db.Students.AsNoTracking()
+            .Where(s => s.Status == StudentStatus.Active)
+            .Select(s => new { s.Id, s.ClassRoomId })
+            .ToListAsync();
+
+        var dayRecords = await _db.Attendances.AsNoTracking()
+            .Where(a => a.Date >= targetDate && a.Date < nextDate)
+            .ToListAsync();
+
+        var markerEmails = dayRecords.Where(a => !string.IsNullOrEmpty(a.MarkedBy)).Select(a => a.MarkedBy!).Distinct().ToList();
+        var markerNames = await MarkerNamesAsync(markerEmails);
+
+        var rows = classes.Select(c =>
+        {
+            var studentIds = activeStudents.Where(s => s.ClassRoomId == c.Id).Select(s => s.Id).ToHashSet();
+            var classRecords = dayRecords.Where(a => a.ClassRoomId == c.Id).ToList();
+            var counted = classRecords.Where(a => studentIds.Contains(a.StudentId)).ToList();
+
+            var present = counted.Count(a => a.Status == AttendanceStatus.Present);
+            var late = counted.Count(a => a.Status == AttendanceStatus.Late);
+            var marked = counted.Count;
+
+            var lastMarker = classRecords
+                .OrderByDescending(a => a.UpdatedAt ?? a.CreatedAt)
+                .Select(a => a.MarkedBy)
+                .FirstOrDefault(m => !string.IsNullOrEmpty(m));
+
+            return new ClassAttendanceOverviewDto
+            {
+                ClassRoomId = c.Id,
+                ClassName = c.FullName,
+                Date = targetDate,
+                TotalStudents = studentIds.Count,
+                MarkedCount = marked,
+                PresentCount = present,
+                AbsentCount = counted.Count(a => a.Status == AttendanceStatus.Absent),
+                LateCount = late,
+                LeaveCount = counted.Count(a => a.Status == AttendanceStatus.Leave),
+                PresentPercentage = marked > 0 ? Math.Round((decimal)(present + late) / marked * 100, 1) : 0,
+                IsMarked = classRecords.Count > 0,
+                MarkedBy = lastMarker == null ? null : markerNames.GetValueOrDefault(lastMarker.ToLower(), lastMarker)
+            };
+        })
+        .OrderBy(r => r.ClassName)
+        .ToList();
+
+        return Ok(rows);
+    }
+
+    private async Task<Dictionary<string, string>> MarkerNamesAsync(List<string> emails)
+    {
+        if (emails.Count == 0) return new Dictionary<string, string>();
+        var lowered = emails.Select(e => e.ToLower()).ToList();
+        var users = await _db.Users.AsNoTracking()
+            .Where(u => lowered.Contains(u.Email.ToLower()))
+            .Select(u => new { u.Email, u.FirstName, u.LastName })
+            .ToListAsync();
+        return users
+            .GroupBy(u => u.Email.ToLower())
+            .ToDictionary(g => g.Key, g => $"{g.First().FirstName} {g.First().LastName}".Trim());
     }
 
     [HttpGet("student/{studentId}/summary")]
@@ -248,7 +330,7 @@ public class AttendanceController : ControllerBase
             var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == student.ClassRoomId && !a.IsDeleted);
             if (!isAllocated)
             {
-                return Forbid("You are not allocated to this student's class.");
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "You are not allocated to this student's class." });
             }
         }
         else if (_currentUserService.IsInRole("Student"))
