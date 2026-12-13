@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { feesApi, academicApi } from '../../api/endpoints';
@@ -6,14 +6,16 @@ import { Download, ArrowLeft } from 'lucide-react';
 import { Skeleton } from '../../components/common/Skeleton';
 
 import { toast } from '../../utils/feedback';
+import { sortClasses, classOptionLabel } from '../../utils/format';
 export const FeeDefaultersPage: React.FC = () => {
   const [selectedClassId, setSelectedClassId] = useState('');
   const [isExporting, setIsExporting] = useState(false);
 
-  const { data: classes } = useQuery({
+  const { data: classesRaw } = useQuery({
     queryKey: ['classes-list'],
     queryFn: academicApi.getClasses,
   });
+  const classes = useMemo(() => sortClasses(classesRaw), [classesRaw]);
 
   const { data: defaulters, isLoading } = useQuery({
     queryKey: ['fee-defaulters', selectedClassId],
@@ -83,7 +85,7 @@ export const FeeDefaultersPage: React.FC = () => {
               <option value="">All Cohorts</option>
               {classes?.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.fullName}
+                  {classOptionLabel(c)}
                 </option>
               ))}
             </select>

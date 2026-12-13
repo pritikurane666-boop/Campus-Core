@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { noticesApi, academicApi } from '../../api/endpoints';
@@ -10,6 +10,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
+import { sortClasses, classOptionLabel } from '../../utils/format';
 export const NoticesPage: React.FC = () => {
   const { user, hasRole } = useAuth();
   const isHod = hasRole('HOD');
@@ -29,10 +30,11 @@ export const NoticesPage: React.FC = () => {
   const [expiryDate, setExpiryDate] = useState('');
 
   // Fetch classes (for teachers, automatically filtered to their allocated classes)
-  const { data: classes } = useQuery({
+  const { data: classesRaw } = useQuery({
     queryKey: ['classes-list'],
     queryFn: academicApi.getClasses,
   });
+  const classes = useMemo(() => sortClasses(classesRaw), [classesRaw]);
 
   useEffect(() => {
     if (classes && classes.length > 0 && !targetClassRoomId) {
@@ -283,7 +285,7 @@ export const NoticesPage: React.FC = () => {
               >
                 {classes?.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.fullName}
+                    {classOptionLabel(c)}
                   </option>
                 ))}
               </select>
@@ -317,7 +319,7 @@ export const NoticesPage: React.FC = () => {
                     <option value="">-- Choose Target Classroom --</option>
                     {classes?.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.fullName}
+                        {classOptionLabel(c)}
                       </option>
                     ))}
                   </select>

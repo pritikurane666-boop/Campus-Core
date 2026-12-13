@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { studentsApi, academicApi } from '../../api/endpoints';
@@ -11,6 +11,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
+import { sortClasses, classOptionLabel } from '../../utils/format';
 export const StudentsListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -78,9 +79,9 @@ export const StudentsListPage: React.FC = () => {
   const [newPhone, setNewPhone] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRollNumber, setNewRollNumber] = useState('');
-  const [newDob, setNewDob] = useState('2010-01-15');
-  const [newGender, setNewGender] = useState('Male');
-  const [newBloodGroup, setNewBloodGroup] = useState('O+');
+  const [newDob, setNewDob] = useState('');
+  const [newGender, setNewGender] = useState('');
+  const [newBloodGroup, setNewBloodGroup] = useState('');
   const [newAddress, setNewAddress] = useState('');
   const [newClassId, setNewClassId] = useState('');
   const [newAdmissionDate, setNewAdmissionDate] = useState(new Date().toISOString().slice(0, 10));
@@ -95,8 +96,8 @@ export const StudentsListPage: React.FC = () => {
   const [editPhone, setEditPhone] = useState('');
   const [editRollNumber, setEditRollNumber] = useState('');
   const [editDob, setEditDob] = useState('');
-  const [editGender, setEditGender] = useState('Male');
-  const [editBloodGroup, setEditBloodGroup] = useState('O+');
+  const [editGender, setEditGender] = useState('');
+  const [editBloodGroup, setEditBloodGroup] = useState('');
   const [editAddress, setEditAddress] = useState('');
   const [editClassId, setEditClassId] = useState('');
   const [editStatus, setEditStatus] = useState<'Active' | 'Alumni' | 'Suspended'>('Active');
@@ -104,10 +105,11 @@ export const StudentsListPage: React.FC = () => {
   const [editGuardianPhone, setEditGuardianPhone] = useState('');
   const [editGuardianEmail, setEditGuardianEmail] = useState('');
 
-  const { data: classes } = useQuery({
+  const { data: classesRaw } = useQuery({
     queryKey: ['classes-list'],
     queryFn: academicApi.getClasses,
   });
+  const classes = useMemo(() => sortClasses(classesRaw), [classesRaw]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['students-list', page, search, selectedClassId],
@@ -208,7 +210,7 @@ export const StudentsListPage: React.FC = () => {
     onSuccess: () => {
       invalidateAllStudentCaches();
       setEditingStudent(null);
-      toast.success('Student record updated successfully across all portals and directories!');
+      toast.success('Student details saved.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -244,6 +246,10 @@ export const StudentsListPage: React.FC = () => {
     setNewPhone('');
     setNewPassword('');
     setNewRollNumber('');
+    setNewClassId('');
+    setNewDob('');
+    setNewGender('');
+    setNewBloodGroup('');
     setNewAddress('');
     setNewGuardianName('');
     setNewGuardianPhone('');
@@ -258,8 +264,8 @@ export const StudentsListPage: React.FC = () => {
     setEditPhone(student.phoneNumber || '');
     setEditRollNumber(student.rollNumber);
     setEditDob(student.dateOfBirth ? student.dateOfBirth.slice(0, 10) : '');
-    setEditGender(student.gender || 'Male');
-    setEditBloodGroup(student.bloodGroup || 'O+');
+    setEditGender(student.gender || '');
+    setEditBloodGroup(student.bloodGroup || '');
     setEditAddress(student.address || '');
     setEditClassId(student.classRoomId);
     setEditStatus(student.status);
@@ -437,12 +443,7 @@ export const StudentsListPage: React.FC = () => {
           </button>
           {isAdmin && (
             <button
-              onClick={() => {
-                if (classes && classes.length > 0 && !newClassId) {
-                  setNewClassId(classes[0].id);
-                }
-                setIsAddModalOpen(true);
-              }}
+              onClick={() => setIsAddModalOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
             >
               <Plus className="h-4 w-4" />
@@ -480,7 +481,7 @@ export const StudentsListPage: React.FC = () => {
             <option value="">All Classes</option>
             {classes?.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.fullName}
+                {classOptionLabel(c)}
               </option>
             ))}
           </select>
@@ -939,10 +940,10 @@ export const StudentsListPage: React.FC = () => {
                   onChange={(e) => setNewClassId(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 >
-                  <option value="">-- Select Class --</option>
+                  <option value="">-- Select --</option>
                   {classes?.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.fullName}
+                      {classOptionLabel(c)}
                     </option>
                   ))}
                 </select>
@@ -964,32 +965,35 @@ export const StudentsListPage: React.FC = () => {
                   type="text"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Leave blank to auto-generate (name@123)"
+                  placeholder="Leave blank to create one"
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 />
-                <p className="mt-1 text-[10px] text-slate-500">
-                  Leave blank to auto-generate: <span className="font-mono font-semibold text-indigo-600">firstthreelettersofname@123</span> (e.g. {newFirstName ? (newFirstName.length >= 3 ? newFirstName.substring(0, 3).toLowerCase() : newFirstName.toLowerCase().padEnd(3, 'x')) : 'pri'}@123).
+                <p className="mt-1 text-[11px] text-slate-500">
+                  If left blank, the password is the first three letters of the first name followed by @123 (e.g.{' '}
+                  <span className="font-mono font-semibold text-indigo-600">ali@123</span> for Alice).
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Date of Birth</label>
+                <label className="block text-xs font-semibold text-slate-700">Date of Birth *</label>
                 <input
                   type="date"
                   value={newDob}
+                  max={new Date().toISOString().slice(0, 10)}
                   onChange={(e) => setNewDob(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Gender</label>
+                <label className="block text-xs font-semibold text-slate-700">Gender *</label>
                 <select
                   value={newGender}
                   onChange={(e) => setNewGender(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 >
+                  <option value="">-- Select --</option>
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
@@ -1002,6 +1006,7 @@ export const StudentsListPage: React.FC = () => {
                   onChange={(e) => setNewBloodGroup(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 >
+                  <option value="">-- Select --</option>
                   {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
                     <option key={bg} value={bg}>
                       {bg}
@@ -1077,6 +1082,8 @@ export const StudentsListPage: React.FC = () => {
                   !newEmail ||
                   !newRollNumber ||
                   !newClassId ||
+                  !newGender ||
+                  !newDob ||
                   createMutation.isPending
                 }
                 onClick={() =>
@@ -1090,7 +1097,7 @@ export const StudentsListPage: React.FC = () => {
                     dateOfBirth: newDob,
                     gender: newGender,
                     bloodGroup: newBloodGroup,
-                    address: newAddress || 'Campus Residence',
+                    address: newAddress.trim(),
                     classRoomId: newClassId,
                     admissionDate: newAdmissionDate,
                     guardianName: newGuardianName || undefined,
@@ -1183,7 +1190,7 @@ export const StudentsListPage: React.FC = () => {
                 >
                   {classes?.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.fullName}
+                      {classOptionLabel(c)}
                     </option>
                   ))}
                 </select>
@@ -1207,6 +1214,7 @@ export const StudentsListPage: React.FC = () => {
                   onChange={(e) => setEditGender(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 >
+                  {!editGender && <option value="">-- Select --</option>}
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
@@ -1219,6 +1227,7 @@ export const StudentsListPage: React.FC = () => {
                   onChange={(e) => setEditBloodGroup(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 >
+                  <option value="">Not provided</option>
                   {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
                     <option key={bg} value={bg}>
                       {bg}
@@ -1300,7 +1309,7 @@ export const StudentsListPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={!editFirstName || !editLastName || !editRollNumber || updateMutation.isPending}
+                disabled={!editFirstName || !editLastName || !editRollNumber || !editGender || updateMutation.isPending}
                 onClick={() =>
                   updateMutation.mutate({
                     id: editingStudent.id,
@@ -1356,11 +1365,12 @@ export const StudentsListPage: React.FC = () => {
                 type="text"
                 value={customResetPassword}
                 onChange={(e) => setCustomResetPassword(e.target.value)}
-                placeholder="Leave blank to reset to default (e.g. pri@123)"
+                placeholder="Leave blank to use the standard password"
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                If left blank, the password will automatically reset to <span className="font-mono font-semibold text-indigo-600">firstthreelettersofname@123</span>.
+                If left blank, the password becomes the first three letters of the first name followed by @123 (e.g.{' '}
+                <span className="font-mono font-semibold text-indigo-600">ali@123</span> for Alice).
               </p>
             </div>
 

@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { teachersApi, academicApi } from '../../api/endpoints';
 import { Teacher, CreateTeacherResponse, ResetPasswordResponse } from '../../types';
@@ -11,6 +11,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
+import { sortClasses, classOptionLabel } from '../../utils/format';
 export const TeachersListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -62,10 +63,11 @@ export const TeachersListPage: React.FC = () => {
   });
 
   // Fetch classes and subjects for allocation
-  const { data: classes } = useQuery({
+  const { data: classesRaw } = useQuery({
     queryKey: ['classes-list'],
     queryFn: academicApi.getClasses,
   });
+  const classes = useMemo(() => sortClasses(classesRaw), [classesRaw]);
 
   const { data: subjects } = useQuery({
     queryKey: ['subjects-list'],
@@ -609,7 +611,7 @@ export const TeachersListPage: React.FC = () => {
                       <option value="">-- Choose Classroom --</option>
                       {classes?.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.fullName}
+                          {classOptionLabel(c)}
                         </option>
                       ))}
                     </select>

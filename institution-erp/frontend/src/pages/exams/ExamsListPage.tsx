@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { examsApi, academicApi, studentsApi } from '../../api/endpoints';
@@ -25,6 +25,7 @@ import { Exam, StudentExamResult } from '../../types';
 
 import { toast, confirmDialog } from '../../utils/feedback';
 import { getErrorMessage } from '../../utils/errorMessage';
+import { sortClasses, classOptionLabel } from '../../utils/format';
 export const ExamsListPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { user, hasRole } = useAuth();
@@ -73,11 +74,12 @@ export const ExamsListPage: React.FC = () => {
   });
 
   // 3. Fetch Classes list for Staff/Admin
-  const { data: classes } = useQuery({
+  const { data: classesRaw } = useQuery({
     queryKey: ['classes-list'],
     queryFn: academicApi.getClasses,
     enabled: !isStudent,
   });
+  const classes = useMemo(() => sortClasses(classesRaw), [classesRaw]);
 
   // 4. Fetch Exams list
   const { data: exams, isLoading } = useQuery({
@@ -625,7 +627,7 @@ export const ExamsListPage: React.FC = () => {
           <option value="">All Cohorts</option>
           {classes?.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.fullName}
+              {classOptionLabel(c)}
             </option>
           ))}
         </select>
@@ -819,7 +821,7 @@ export const ExamsListPage: React.FC = () => {
                 <option value="">Select Class</option>
                 {classes?.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.fullName}
+                    {classOptionLabel(c)}
                   </option>
                 ))}
               </select>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { admissionsApi, academicApi } from '../../api/endpoints';
 import {
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { getErrorMessage } from '../../utils/errorMessage';
 
+import { sortClasses, classOptionLabel } from '../../utils/format';
 export const ApplyAdmissionPage: React.FC = () => {
   const [formData, setFormData] = useState({
     firstName: '',
@@ -55,10 +56,11 @@ export const ApplyAdmissionPage: React.FC = () => {
     setFiles((prev) => ({ ...prev, [key]: file }));
   };
 
-  const { data: classes } = useQuery({
+  const { data: classesRaw } = useQuery({
     queryKey: ['public-classes'],
     queryFn: academicApi.getClasses,
   });
+  const classes = useMemo(() => sortClasses(classesRaw), [classesRaw]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -323,7 +325,7 @@ export const ApplyAdmissionPage: React.FC = () => {
                 <option value="">-- Select Class --</option>
                 {classes?.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.fullName}
+                    {classOptionLabel(c)}
                   </option>
                 ))}
               </select>

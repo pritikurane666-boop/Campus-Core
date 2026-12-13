@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { timetableApi, academicApi, teachersApi, dashboardApi, studentsApi } from '../../api/endpoints';
@@ -10,6 +10,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
+import { sortClasses, classOptionLabel } from '../../utils/format';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export interface PeriodColumn {
@@ -136,11 +137,12 @@ export const TimetablePage: React.FC = () => {
   });
 
   // Load classes (only needed for staff/admin selection)
-  const { data: classes } = useQuery({
+  const { data: classesRaw } = useQuery({
     queryKey: ['classes-list'],
     queryFn: academicApi.getClasses,
     enabled: !isStudent,
   });
+  const classes = useMemo(() => sortClasses(classesRaw), [classesRaw]);
 
   React.useEffect(() => {
     if (isStudent && myProfile?.classRoomId) {
@@ -343,7 +345,7 @@ export const TimetablePage: React.FC = () => {
             >
               {classes?.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.fullName}
+                  {classOptionLabel(c)}
                 </option>
               ))}
             </select>
@@ -738,7 +740,7 @@ export const TimetablePage: React.FC = () => {
             >
               {classes?.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.fullName}
+                  {classOptionLabel(c)}
                 </option>
               ))}
             </select>

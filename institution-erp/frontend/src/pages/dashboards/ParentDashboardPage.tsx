@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams, Link } from 'react-router-dom';
 import { dashboardApi, parentsApi, studentsApi, academicApi, examsApi, feesApi, attendanceApi, timetableApi, noticesApi } from '../../api/endpoints';
@@ -38,6 +38,7 @@ import {
 import { useAuth } from '../../store/authContext';
 import { Student, StudentExamResult, TimetableEntry, Notice } from '../../types';
 
+import { sortClasses } from '../../utils/format';
 export const ParentDashboardPage: React.FC = () => {
   const { hasRole } = useAuth();
   const queryClient = useQueryClient();
@@ -95,11 +96,12 @@ export const ParentDashboardPage: React.FC = () => {
   }, [isStudent, isStudentOrParent, myProfile, myChildren, selectedStudentId]);
 
   // 2. Fetch Classes for Admin filter dropdown
-  const { data: classesList } = useQuery({
+  const { data: classesListRaw } = useQuery({
     queryKey: ['classes-list-portal'],
     queryFn: () => academicApi.getClasses(),
     enabled: isStaffOrAdmin && !selectedStudentId,
   });
+  const classesList = useMemo(() => sortClasses(classesListRaw), [classesListRaw]);
 
   // 3. Fetch Students directory for Admin selector
   const { data: pagedStudents, isLoading: isStudentsLoading } = useQuery({
@@ -620,9 +622,19 @@ export const ParentDashboardPage: React.FC = () => {
   const totalPaidAll = studentFees?.reduce((sum, f) => sum + (f.paidAmount || 0), 0) ?? 0;
   const totalBalanceDue = studentFees?.reduce((sum, f) => sum + (f.balanceAmount || 0), 0) ?? dashboardData.feesDue;
 
+  // With no attendance days recorded a percentage (0%) would only alarm people.
+  const hasAttendance = (attendanceSummary?.totalDays ?? 0) > 0;
+  const attPct = dashboardData.attendancePercentage;
+  const attPctText = hasAttendance ? `${attPct.toFixed(1)}%` : '–';
+  const attLow = hasAttendance && attPct < 75;
+  const hasExams = (examResults?.length ?? 0) > 0;
+  // Older records were saved with a made-up address; treat it as missing.
+  const address = studentDetails?.address && studentDetails.address !== 'Campus Residence' ? studentDetails.address : null;
+
   return (
     <div className="space-y-6 animate-fadeIn">
-      {/* Top Navigation & Student Switcher Bar */}
+      {/* Top Navigation & Student Switcher Bar (staff only; a student only ever sees themselves) */}
+      {!isStudent && (
       <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
           {(isStaffOrAdmin || ((myChildren?.length ?? 0) > 1)) && (
@@ -640,7 +652,7 @@ export const ParentDashboardPage: React.FC = () => {
           )}
 
           <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-            <span>Viewing Student:</span>
+            <span>Viewing:</span>
             <span className="font-bold text-slate-900 dark:text-white">
               {dashboardData.studentName}
             </span>
@@ -657,10 +669,10 @@ export const ParentDashboardPage: React.FC = () => {
             onClick={handleManualSync}
             disabled={isSyncing}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 dark:hover:bg-slate-700 transition shadow-sm disabled:opacity-60"
-            title="Refresh student records from database"
+            title="Load the latest records"
           >
             <RefreshCw className={`h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? 'Syncing...' : 'Sync Live Data'}</span>
+            <span>{isSyncing ? 'Refreshing...' : 'Refresh'}</span>
           </button>
 
           {isStaffOrAdmin && (
@@ -675,6 +687,7 @@ export const ParentDashboardPage: React.FC = () => {
           )}
         </div>
       </div>
+      )}
 
       {/* Student Overview Header Card */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-gradient-to-r from-indigo-900 via-slate-900 to-indigo-950 p-6 text-white shadow-lg">
@@ -758,7 +771,9 @@ export const ParentDashboardPage: React.FC = () => {
           {/* Overall Attendance on top right */}
           <div className="rounded-xl bg-white/10 backdrop-blur-md px-5 py-3 border border-white/15 flex items-center gap-3.5 shadow-inner">
             <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border ${
-              dashboardData.attendancePercentage >= 75
+              !hasAttendance
+                ? 'bg-white/10 text-slate-300 border-white/20'
+                : !attLow
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
                 : 'bg-rose-500/20 text-rose-300 border-rose-500/30'
             }`}>
@@ -766,21 +781,21 @@ export const ParentDashboardPage: React.FC = () => {
             </div>
             <div>
               <p className="text-[11px] uppercase font-semibold text-slate-300 tracking-wider">Overall Attendance</p>
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-black text-white">
-                  {dashboardData.attendancePercentage.toFixed(1)}%
-                </span>
-                <span className={`text-xs font-bold ${
-                  dashboardData.attendancePercentage >= 75 ? 'text-emerald-300' : 'text-rose-300'
-                }`}>
-                  {dashboardData.attendancePercentage >= 75 ? 'Regular' : 'Low (<75%)'}
-                </span>
-              </div>
-              <p className="text-[10px] text-slate-300">
-                {attendanceSummary != null
-                  ? `${attendanceSummary.presentDays} / ${attendanceSummary.totalDays} Days Present`
-                  : `${dashboardData.attendancePercentage.toFixed(1)}% Present`}
-              </p>
+              {hasAttendance ? (
+                <>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-black text-white">{attPctText}</span>
+                    <span className={`text-xs font-bold ${attLow ? 'text-rose-300' : 'text-emerald-300'}`}>
+                      {attLow ? 'Below 75%' : 'Regular'}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-300">
+                    {attendanceSummary!.presentDays} of {attendanceSummary!.totalDays} days present
+                  </p>
+                </>
+              ) : (
+                <p className="text-sm font-semibold text-white">No attendance recorded yet</p>
+              )}
             </div>
           </div>
         </div>
@@ -795,13 +810,9 @@ export const ParentDashboardPage: React.FC = () => {
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Student Contact & Guardian Directory</h3>
-              <p className="text-[11px] text-slate-500">Official emergency contact telephone numbers, family guardian contacts, and residential details</p>
+              <p className="text-[11px] text-slate-500">Phone numbers, guardian and address on record</p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 text-[11px] font-semibold">
-            <ShieldCheck className="h-3 w-3" />
-            Verified Contact Records
-          </span>
         </div>
 
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
@@ -854,7 +865,7 @@ export const ParentDashboardPage: React.FC = () => {
               Residential Address
             </span>
             <p className="text-xs font-medium text-slate-800 dark:text-slate-200 line-clamp-2">
-              {studentDetails?.address || 'Permanent address not specified in record'}
+              {address || 'Not provided'}
             </p>
           </div>
         </div>
@@ -864,14 +875,19 @@ export const ParentDashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Attendance Record"
-          value={`${dashboardData.attendancePercentage.toFixed(1)}%`}
+          value={hasAttendance ? attPctText : 'None yet'}
           icon={CalendarCheck}
-          color={dashboardData.attendancePercentage < 75 ? 'rose' : 'emerald'}
-          trend={{
-            value: dashboardData.attendancePercentage < 75 ? 'Under 75% Requirement' : 'Regular Attendance',
-            isPositive: dashboardData.attendancePercentage >= 75,
-          }}
-          description={`${attendanceSummary?.presentDays ?? 0} Present / ${attendanceSummary?.totalDays ?? 0} Total Days (Click to view)`}
+          color={!hasAttendance ? 'indigo' : attLow ? 'rose' : 'emerald'}
+          trend={
+            hasAttendance
+              ? { value: attLow ? 'Below 75%' : 'Regular', isPositive: !attLow }
+              : undefined
+          }
+          description={
+            hasAttendance
+              ? `${attendanceSummary!.presentDays} of ${attendanceSummary!.totalDays} days present`
+              : 'No attendance recorded yet'
+          }
           onClick={() => setActiveTab('attendance')}
         />
         <StatCard
@@ -889,22 +905,19 @@ export const ParentDashboardPage: React.FC = () => {
         <StatCard
           title="Academic Performance"
           value={
-            examResults && examResults.length > 0
-              ? `${examResults[0].percentage.toFixed(1)}%`
-              : (dashboardData.latestExamResultSummary?.includes('Grade')
-                  ? dashboardData.latestExamResultSummary.split('Grade')[1].trim().split(' ')[0]
-                  : 'Evaluated')
+            hasExams
+              ? `${examResults![0].percentage.toFixed(1)}%`
+              : dashboardData.latestExamResultSummary?.includes('Grade')
+              ? dashboardData.latestExamResultSummary.split('Grade')[1].trim().split(' ')[0]
+              : 'No results yet'
           }
           icon={Award}
           color="indigo"
-          trend={{
-            value: examResults && examResults.length > 0 ? `Grade ${examResults[0].overallGrade}` : 'Current Term',
-            isPositive: true,
-          }}
+          trend={hasExams ? { value: `Grade ${examResults![0].overallGrade}`, isPositive: true } : undefined}
           description={
             examResults && examResults.length > 0
               ? `Rank #${examResults[0].classRank} in ${examResults[0].examName} (Click to view)`
-              : (dashboardData.latestExamResultSummary || 'Term evaluations in progress (Click to view)')
+              : (dashboardData.latestExamResultSummary || 'No exam results published yet')
           }
           onClick={() => setActiveTab('academic')}
         />
@@ -960,7 +973,7 @@ export const ParentDashboardPage: React.FC = () => {
           }`}
         >
           <CalendarCheck className="h-4 w-4 text-emerald-500" />
-          <span>Attendance Records ({dashboardData.attendancePercentage.toFixed(1)}%)</span>
+          <span>Attendance{hasAttendance ? ` (${attPctText})` : ''}</span>
         </button>
 
         <button
@@ -1222,19 +1235,26 @@ export const ParentDashboardPage: React.FC = () => {
               <span>Student Attendance Record & Statutory Compliance</span>
             </h2>
             <p className="text-xs text-slate-500">
-              Cumulative presence record, statutory attendance eligibility, and breakdown
+              Days present, absent and late so far
             </p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-6">
-            {/* Progress Meter against 75% Requirement */}
+            {!hasAttendance && (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
+                No attendance recorded yet. It will appear here once teachers start marking attendance.
+              </div>
+            )}
+            {hasAttendance && (
+            <>
+            {/* Progress meter against the 75% minimum */}
             <div>
               <div className="flex items-center justify-between text-xs mb-2">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
                   Overall Term Attendance Rate
                 </span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {dashboardData.attendancePercentage.toFixed(1)}% Presence
+                  {attPctText} present
                 </span>
               </div>
 
@@ -1251,19 +1271,21 @@ export const ParentDashboardPage: React.FC = () => {
                 <div
                   className="absolute top-0 bottom-0 w-0.5 bg-slate-900 dark:bg-white"
                   style={{ left: '75%' }}
-                  title="75% Mandatory Exam Qualification Line"
+                  title="75% minimum"
                 />
               </div>
 
               <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
                 <span>0%</span>
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  75% Statutory Minimum Threshold
+                  75% minimum
                 </span>
                 <span>100%</span>
               </div>
             </div>
 
+            </>
+            )}
             {/* Attendance Breakdown Metric Cards */}
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 pt-2">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 p-4 text-center">
@@ -1299,28 +1321,30 @@ export const ParentDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Attendance Standing Notice */}
-            <div className={`rounded-xl p-4 flex items-center gap-3 text-xs border ${
-              dashboardData.attendancePercentage >= 75
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-900 dark:text-emerald-300'
-                : 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-900 dark:text-rose-300'
-            }`}>
-              {dashboardData.attendancePercentage >= 75 ? (
-                <>
-                  <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0" />
-                  <div>
-                    <span className="font-bold">Statutory Requirement Satisfied:</span> This student has attained {dashboardData.attendancePercentage.toFixed(1)}% attendance, satisfying the institution's mandatory 75% examination eligibility standard.
-                  </div>
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="h-5 w-5 text-rose-600 shrink-0" />
-                  <div>
-                    <span className="font-bold">Statutory Attendance Alert:</span> Current attendance of {dashboardData.attendancePercentage.toFixed(1)}% is below the required 75% threshold. Please coordinate with academic administration.
-                  </div>
-                </>
-              )}
-            </div>
+            {/* Attendance standing */}
+            {hasAttendance && (
+              <div
+                className={`rounded-xl p-4 flex items-center gap-3 text-xs border ${
+                  attLow
+                    ? 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-900 dark:text-rose-300'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-900 dark:text-emerald-300'
+                }`}
+              >
+                {attLow ? (
+                  <>
+                    <AlertCircle className="h-5 w-5 text-rose-600 shrink-0" />
+                    <p>
+                      Attendance is {attPctText}, below the 75% needed to sit exams. Please speak to the class teacher.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0" />
+                    <p>Attendance is {attPctText}, above the 75% needed to sit exams.</p>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1783,11 +1807,7 @@ export const ParentDashboardPage: React.FC = () => {
                   <div>
                     <span className="block text-[10px] uppercase font-bold text-slate-400">Overall Attendance</span>
                     <span className="font-bold text-emerald-600 text-sm">
-                      {dashboardData?.attendancePercentage != null
-                        ? `${dashboardData.attendancePercentage.toFixed(1)}%`
-                        : attendanceSummary?.attendancePercentage != null
-                        ? `${attendanceSummary.attendancePercentage.toFixed(1)}%`
-                        : 'N/A'}
+                      {hasAttendance ? attPctText : 'Not recorded yet'}
                     </span>
                   </div>
                 </div>

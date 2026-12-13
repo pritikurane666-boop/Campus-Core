@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { feesApi, studentsApi, academicApi } from '../../api/endpoints';
@@ -8,6 +8,7 @@ import { Skeleton } from '../../components/common/Skeleton';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { toast, confirmDialog } from '../../utils/feedback';
+import { sortClasses, classOptionLabel } from '../../utils/format';
 import {
   Search,
   CreditCard,
@@ -101,10 +102,11 @@ export const FeeManagementPage: React.FC = () => {
   });
 
   // Fetch classes & years for fee configuration
-  const { data: classList } = useQuery({
+  const { data: classListRaw } = useQuery({
     queryKey: ['classes-fee-dropdown'],
     queryFn: () => academicApi.getClasses(),
   });
+  const classList = useMemo(() => sortClasses(classListRaw), [classListRaw]);
 
   const { data: yearsList } = useQuery({
     queryKey: ['academic-years-fee-dropdown'],
@@ -1111,7 +1113,7 @@ export const FeeManagementPage: React.FC = () => {
                   )}
                   {classList?.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.fullName}
+                      {classOptionLabel(c)}
                     </option>
                   ))}
                 </select>
