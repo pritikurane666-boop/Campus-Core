@@ -27,7 +27,7 @@ export const FeeDefaultersPage: React.FC = () => {
       setIsExporting(true);
       await feesApi.exportDefaultersCsv(selectedClassId || undefined);
     } catch  {
-      toast.error('Failed to export fee defaulters CSV');
+      toast.error('Could not export the list. Please try again.');
     } finally {
       setIsExporting(false);
     }
@@ -76,13 +76,13 @@ export const FeeDefaultersPage: React.FC = () => {
         </div>
         <div className="flex items-center rounded-xl border border-slate-200 bg-white p-4">
           <div className="w-full">
-            <label className="block text-xs font-semibold text-slate-700">Filter by Cohort:</label>
+            <label className="block text-xs font-semibold text-slate-700">Class:</label>
             <select
               value={selectedClassId}
               onChange={(e) => setSelectedClassId(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
             >
-              <option value="">All Cohorts</option>
+              <option value="">All classes</option>
               {classes?.map((c) => (
                 <option key={c.id} value={c.id}>
                   {classOptionLabel(c)}

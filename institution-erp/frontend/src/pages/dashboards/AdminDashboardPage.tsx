@@ -184,7 +184,7 @@ export const AdminDashboardPage: React.FC = () => {
             to="/fees"
             className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
           >
-            Fee Ledger
+            Fees
           </Link>
         </div>
       </div>
@@ -232,7 +232,7 @@ export const AdminDashboardPage: React.FC = () => {
               <p className="text-xs text-slate-500 dark:text-slate-400">Collected tuition, admission & lab fees</p>
             </div>
             <Link to="/fees" className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-              Ledger &rarr;
+              Fees &rarr;
             </Link>
           </div>
           <div className="h-64">
@@ -253,7 +253,7 @@ export const AdminDashboardPage: React.FC = () => {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Student Strength by Classroom</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Classroom cohort distribution</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Students in each class</p>
             </div>
             <Link to="/classes" className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
               Manage Classes &rarr;
@@ -378,7 +378,7 @@ export const AdminDashboardPage: React.FC = () => {
                 Low Attendance Watchlist (&lt; 75%)
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Students below statutory attendance threshold requiring administrative intervention
+                Students below 75% attendance who may need follow-up
               </p>
             </div>
           </div>
@@ -438,7 +438,7 @@ export const AdminDashboardPage: React.FC = () => {
         ) : (
           <div className="flex flex-col items-center justify-center p-6 text-center text-slate-400">
             <CheckCircle2 className="h-8 w-8 text-emerald-500 mb-1" />
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">All student cohorts meet attendance standards</p>
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Every class is above 75% attendance</p>
             <p className="text-xs text-slate-500">No active students are currently below the 75% threshold.</p>
           </div>
         )}

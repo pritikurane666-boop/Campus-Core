@@ -211,7 +211,7 @@ export const TimetablePage: React.FC = () => {
 
   const handleToggleFixTimetable = async () => {
     if (!academicYearId) {
-      toast.error('Academic year is not specified for this classroom cohort.');
+      toast.error('This class has no academic year set. Edit the class to add one.');
       return;
     }
 
@@ -241,7 +241,7 @@ export const TimetablePage: React.FC = () => {
       setIsAddModalOpen(false);
       setSubjectId('');
       setTeacherId('');
-      toast.success('Timetable period scheduled successfully!');
+      toast.success('Period added.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -289,7 +289,7 @@ export const TimetablePage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              {isStudent ? 'My Class Weekly Timetable' : viewMode === 'my-schedule' ? 'My Teaching Timetable' : 'Institutional Timetable'}
+              {isStudent ? 'My Class Weekly Timetable' : viewMode === 'my-schedule' ? 'My Teaching Timetable' : 'Timetable'}
             </h1>
             {isStudent ? null : isTimetableLocked ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-800 shadow-2xs">
@@ -306,7 +306,7 @@ export const TimetablePage: React.FC = () => {
               ? 'Your weekly classes: times, subjects, teachers and rooms'
               : viewMode === 'my-schedule'
               ? 'Your personal lecture schedule: where, when, and what subject you are teaching each week'
-              : 'Interactive weekly schedule matrix, teacher allocations and lecture period distribution'}
+              : 'Weekly periods for each class, with teachers and rooms'}
           </p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
@@ -423,7 +423,7 @@ export const TimetablePage: React.FC = () => {
               }`}
             >
               <BookOpen className="h-4 w-4" />
-              Class Timetable ({selectedClass?.fullName || 'Cohort'})
+              Class timetable ({selectedClass?.fullName || 'class'})
             </button>
             <button
               type="button"
@@ -435,7 +435,7 @@ export const TimetablePage: React.FC = () => {
               }`}
             >
               <User className="h-4 w-4" />
-              My Teaching Schedule (Where & When I Have Class)
+              My teaching schedule
             </button>
           </div>
 
@@ -447,7 +447,7 @@ export const TimetablePage: React.FC = () => {
               </span>
             ) : (
               <span className="text-slate-500 font-medium">
-                Viewing schedule for classroom cohort: <strong className="text-slate-800">{selectedClass?.fullName}</strong>
+                Showing the timetable for <strong className="text-slate-800">{selectedClass?.fullName}</strong>
               </span>
             )}
           </div>
@@ -466,7 +466,7 @@ export const TimetablePage: React.FC = () => {
                 Official Timetable is Fixed & Locked for Academic Year {yearStatus?.academicYearName || selectedClass?.academicYearName}
               </p>
               <p className="text-slate-600 mt-0.5">
-                The institutional lecture schedule is verified and locked to prevent accidental period changes.
+                Periods are locked so they can't be changed by mistake.
                 {yearStatus?.fixedAt && ` Locked on ${new Date(yearStatus.fixedAt).toLocaleDateString()} at ${new Date(yearStatus.fixedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`}
               </p>
             </div>
@@ -526,7 +526,7 @@ export const TimetablePage: React.FC = () => {
             </span>
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                Official Institutional Period Schedule
+                Period timings
               </h3>
               <p className="text-[11px] text-slate-500">
                 60-min lecture blocks with official lunch break and afternoon recess
@@ -695,7 +695,7 @@ export const TimetablePage: React.FC = () => {
                         <button
                           onClick={() => {
                             if (isTimetableLocked) {
-                              toast.error('Timetable is fixed and locked for this academic year.');
+                              toast.error('The timetable is published and locked. Unlock it to make changes.');
                               return;
                             }
                             setDayOfWeek(dayIdx);
@@ -737,7 +737,7 @@ export const TimetablePage: React.FC = () => {
         >
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Classroom Cohort *</label>
+            <label className="block text-xs font-semibold text-slate-700">Class *</label>
             <select
               value={selectedClassId}
               onChange={(e) => {
@@ -795,7 +795,7 @@ export const TimetablePage: React.FC = () => {
               <span className="rounded bg-indigo-600 text-white px-2 py-0.5 text-[10px]">60 Minutes</span>
             </div>
             <p className="text-[11px] text-slate-600">
-              Institutional Breaks: Lunch (12:15 PM - 1:00 PM) • Afternoon Recess (3:00 PM - 3:15 PM)
+              Breaks: Lunch (12:15 PM - 1:00 PM) • Afternoon Recess (3:00 PM - 3:15 PM)
             </p>
           </div>
 
@@ -890,7 +890,7 @@ export const TimetablePage: React.FC = () => {
             <button
               onClick={() => {
                 if (!subjectId || !teacherId) {
-                  toast.error('Please select both a classroom subject and an assigned teacher.');
+                  toast.error('Choose a subject and a teacher.');
                   return;
                 }
                 createSlotMutation.mutate({

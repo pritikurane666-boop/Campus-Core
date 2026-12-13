@@ -91,7 +91,7 @@ export const ExamsListPage: React.FC = () => {
     mutationFn: (examId: string) => examsApi.publish(examId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['exams-list'] });
-      toast.success('Examination published! Final report cards are now accessible to students & parents.');
+      toast.success('Results published. Students can now see them.');
     },
     onError: (err: any) => {
       toast.error(`Could not publish results. ${getErrorMessage(err)}`);
@@ -317,7 +317,7 @@ export const ExamsListPage: React.FC = () => {
               <Award className="mx-auto h-12 w-12 text-slate-300 mb-3" />
               <h3 className="text-base font-bold text-slate-800">No Examinations Scheduled Yet</h3>
               <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                Examinations and assessments for your classroom cohort will be published here by institution faculty.
+                Exams for your class will appear here once your teachers add them.
               </p>
             </div>
           )}
@@ -340,7 +340,7 @@ export const ExamsListPage: React.FC = () => {
                       {selectedStudentExam.exam.name}
                     </span>
                     <span className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 shadow-2xs">
-                      Cohort: {selectedStudentExam.exam.className}
+                      Class: {selectedStudentExam.exam.className}
                     </span>
                     <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 shadow-2xs">
                       Type: {selectedStudentExam.exam.type}
@@ -496,7 +496,7 @@ export const ExamsListPage: React.FC = () => {
                             </span>
                           </td>
                           <td className="px-5 py-3.5 text-slate-500 font-medium text-[11px]">
-                            Cohort Rank #{selectedStudentExam.result.classRank}
+                            Class rank #{selectedStudentExam.result.classRank}
                           </td>
                         </tr>
                       </tfoot>
@@ -593,7 +593,7 @@ export const ExamsListPage: React.FC = () => {
           <p className="text-sm text-slate-500">
             {isAdmin
               ? 'Schedule examinations, monitor faculty grading progress, and generate class-wide performance reports'
-              : 'View examination rosters and input student marks for your allocated subjects'}
+              : 'See exams and enter marks for the subjects you teach'}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -618,13 +618,13 @@ export const ExamsListPage: React.FC = () => {
 
       {/* Class filter */}
       <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4">
-        <span className="text-xs font-semibold text-slate-600">Filter by Cohort:</span>
+        <span className="text-xs font-semibold text-slate-600">Class:</span>
         <select
           value={selectedClassId}
           onChange={(e) => setSelectedClassId(e.target.value)}
           className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
         >
-          <option value="">All Cohorts</option>
+          <option value="">All classes</option>
           {classes?.map((c) => (
             <option key={c.id} value={c.id}>
               {classOptionLabel(c)}
@@ -741,7 +741,7 @@ export const ExamsListPage: React.FC = () => {
                           try {
                             await examsApi.delete(ex.id);
                             queryClient.invalidateQueries({ queryKey: ['exams-list'] });
-                            toast.success('Exam deleted successfully.');
+                            toast.success('Exam deleted.');
                           } catch (delErr: any) {
                             toast.error(`Could not delete the exam. ${getErrorMessage(delErr)}`);
                           }
@@ -812,7 +812,7 @@ export const ExamsListPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Classroom Cohort *</label>
+              <label className="block text-xs font-semibold text-slate-700">Class *</label>
               <select
                 value={formClassId}
                 onChange={(e) => setFormClassId(e.target.value)}
@@ -859,7 +859,7 @@ export const ExamsListPage: React.FC = () => {
             <button
               onClick={async () => {
                 if (!examName || !formClassId) {
-                  toast.error('Please enter Exam Title and select Classroom Cohort.');
+                  toast.error('Enter the exam name and choose a class.');
                   return;
                 }
                 try {
@@ -873,7 +873,7 @@ export const ExamsListPage: React.FC = () => {
                   queryClient.invalidateQueries({ queryKey: ['exams-list'] });
                   setIsCreateModalOpen(false);
                   setExamName('');
-                  toast.success('Examination roster scheduled successfully!');
+                  toast.success('Exam created.');
                 } catch (createErr: any) {
                   toast.error(`Could not create the exam. ${getErrorMessage(createErr)}`);
                 }

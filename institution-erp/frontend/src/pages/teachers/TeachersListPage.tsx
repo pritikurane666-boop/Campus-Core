@@ -96,7 +96,7 @@ export const TeachersListPage: React.FC = () => {
       setAllocClassId('');
       setAllocSubjectId('');
       setIsClassTeacher(false);
-      toast.success('Teacher assigned successfully to classroom!');
+      toast.success('Teacher assigned to the class.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -115,7 +115,7 @@ export const TeachersListPage: React.FC = () => {
           allocations: prev.allocations?.filter((a) => a.id !== deallocateMutation.variables?.allocationId) || [],
         };
       });
-      toast.success(res?.message || 'Faculty successfully deallocated from classroom!');
+      toast.success(res?.message || 'Teacher removed from the class.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -154,7 +154,7 @@ export const TeachersListPage: React.FC = () => {
           generatedAtUtc: res.credentialSlip.generatedAtUtc,
         });
       } else {
-        toast.success('Teacher profile and login credentials created successfully!');
+        toast.success('Teacher added.');
       }
     },
     onError: (err: any) => {
@@ -213,7 +213,7 @@ export const TeachersListPage: React.FC = () => {
     mutationFn: (data: any) => teachersApi.markAttendance(data),
     onSuccess: () => {
       refetchAttendance();
-      toast.success('Faculty attendance recorded successfully!');
+      toast.success('Staff attendance saved.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -764,10 +764,11 @@ export const TeachersListPage: React.FC = () => {
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
-              placeholder="Leave blank to auto-generate (name$123)"
+              placeholder="Leave blank to create one"
             />
             <p className="mt-1 text-[11px] text-slate-500">
-              Leave blank to auto-generate: <span className="font-mono font-semibold text-indigo-600">firstthreelettersofname$123</span> (e.g. {newFirstName ? (newFirstName.length >= 3 ? newFirstName.substring(0, 3).toLowerCase() : newFirstName.toLowerCase().padEnd(3, 'x')) : 'ami'}$123).
+              If left blank, the password is the first three letters of the first name followed by $123 (e.g.{' '}
+              <span className="font-mono font-semibold text-indigo-600">sar$123</span> for Sarah).
             </p>
           </div>
 
@@ -827,11 +828,12 @@ export const TeachersListPage: React.FC = () => {
                 type="text"
                 value={customResetPassword}
                 onChange={(e) => setCustomResetPassword(e.target.value)}
-                placeholder="Leave blank to reset to default (e.g. ami$123)"
+                placeholder="Leave blank to use the standard password"
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                If left blank, the password will automatically reset to <span className="font-mono font-semibold text-indigo-600">firstthreelettersofname$123</span>.
+                If left blank, the password becomes the first three letters of the first name followed by $123 (e.g.{' '}
+                <span className="font-mono font-semibold text-indigo-600">sar$123</span> for Sarah).
               </p>
             </div>
 

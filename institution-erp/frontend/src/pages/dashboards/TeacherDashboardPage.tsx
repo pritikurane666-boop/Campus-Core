@@ -115,7 +115,7 @@ export const TeacherDashboardPage: React.FC = () => {
             </span>
           </div>
           <p className="text-sm text-slate-500">
-            Your daily teaching timetable, assigned classroom cohorts, attendance rosters and grading queue
+            Today's classes, attendance to mark and marks to enter
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -189,7 +189,7 @@ export const TeacherDashboardPage: React.FC = () => {
           value={data.totalAllocatedClasses}
           icon={BookOpen}
           color="emerald"
-          description="Assigned classroom cohorts"
+          description="Classes you teach"
         />
         <StatCard
           title="Pending Exam Grading"

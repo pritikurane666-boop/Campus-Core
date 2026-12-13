@@ -56,7 +56,7 @@ export const FeeManagementPage: React.FC = () => {
   // Fee Structure Edit/Configure Modal state (Admin only)
   const [isStructureModalOpen, setIsStructureModalOpen] = useState(false);
   const [editingStructureId, setEditingStructureId] = useState<string | null>(null);
-  const [structureName, setStructureName] = useState('Standard Institutional Fee Structure');
+  const [structureName, setStructureName] = useState('');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   // Result of "All Institutional Classes": which classes got the plan and which were skipped.
   const [allClassesSummary, setAllClassesSummary] = useState<{
@@ -152,7 +152,7 @@ export const FeeManagementPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['accountant-dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
       setIsStructureModalOpen(false);
-      toast.success('Fee structure configured and saved successfully!');
+      toast.success('Fee plan saved.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -182,7 +182,7 @@ export const FeeManagementPage: React.FC = () => {
     onSuccess: () => {
       refetchStructures();
       queryClient.invalidateQueries({ queryKey: ['fee-structures'] });
-      toast.success('Fee structure deleted successfully.');
+      toast.success('Fee plan deleted.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -216,7 +216,7 @@ export const FeeManagementPage: React.FC = () => {
     try {
       await feesApi.downloadReceipt(paymentId, receiptNo);
     } catch  {
-      toast.error('Failed to download receipt PDF.');
+      toast.error('Could not download the receipt. Please try again.');
     }
   };
 
@@ -305,11 +305,11 @@ export const FeeManagementPage: React.FC = () => {
   const handleSubmitStructure = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!structureName.trim()) {
-      toast.error('Please specify a fee structure name.');
+      toast.error('Enter a name for the fee plan.');
       return;
     }
     if (structureItems.length === 0) {
-      toast.error('Fee structure must include at least one fee head item.');
+      toast.error('Add at least one fee item to the plan.');
       return;
     }
     if (!selectedClassId) {
@@ -377,7 +377,7 @@ export const FeeManagementPage: React.FC = () => {
     if (!studentFees || studentFees.length === 0) return;
     const pending = studentFees.filter((f) => f.balanceAmount > 0);
     if (pending.length === 0) {
-      toast.info('This student has cleared all pending fee obligations!');
+      toast.info('This student has no fees due.');
       return;
     }
     const primary = pending[0];
@@ -462,7 +462,7 @@ export const FeeManagementPage: React.FC = () => {
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Institutional Fee Management</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Fees</h1>
             {isAdmin && (
               <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
                 <ShieldCheck className="h-3.5 w-3.5" />
@@ -480,7 +480,7 @@ export const FeeManagementPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-sm font-semibold text-rose-700 shadow-sm hover:bg-rose-100"
           >
             <AlertCircle className="h-4 w-4" />
-            Defaulters Ledger
+            Fees overdue
           </Link>
 
           <div className="inline-flex rounded-lg border border-slate-300 bg-white p-1">
@@ -592,7 +592,7 @@ export const FeeManagementPage: React.FC = () => {
 
           {/* Right Column: Pending & Paid Fees */}
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
-            <h2 className="text-base font-semibold text-slate-900">2. Student Fee Ledger & Invoices</h2>
+            <h2 className="text-base font-semibold text-slate-900">2. Student fees</h2>
             <p className="text-xs text-slate-500">Scheduled fee heads, late penalties, collected sums and dues</p>
 
             {selectedStudent ? (
@@ -712,7 +712,7 @@ export const FeeManagementPage: React.FC = () => {
         <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">Institutional Fee Structures</h2>
+              <h2 className="text-base font-semibold text-slate-900">Fee plans</h2>
               <p className="text-xs text-slate-500">
                 Tuition, amenities, and facility fee schedules (Configurable by Admin)
               </p>
@@ -777,7 +777,7 @@ export const FeeManagementPage: React.FC = () => {
                       className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >
                       <Edit2 className="h-3 w-3 text-slate-500" />
-                      Edit Structure
+                      Edit
                     </button>
                     {fs.id && (
                       <button
@@ -1095,7 +1095,7 @@ export const FeeManagementPage: React.FC = () => {
                 type="text"
                 value={structureName}
                 onChange={(e) => setStructureName(e.target.value)}
-                placeholder="e.g. Standard Institutional Fee Structure"
+                placeholder="e.g. Annual fees 2026-27"
                 required
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none"
               />

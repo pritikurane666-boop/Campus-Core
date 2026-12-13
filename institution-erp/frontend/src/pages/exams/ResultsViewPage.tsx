@@ -69,7 +69,7 @@ export const ResultsViewPage: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['exams-list'] });
       queryClient.invalidateQueries({ queryKey: ['class-exam-report', selectedExamId] });
-      toast.success('Examination published successfully! Final results are now visible across student portals.');
+      toast.success('Results published. Students can now see them.');
     },
     onError: (err: any) => {
       toast.error(`Could not publish results. ${getErrorMessage(err)}`);
@@ -118,7 +118,7 @@ export const ResultsViewPage: React.FC = () => {
       setDownloadingStudentId(studentId);
       await examsApi.downloadReportCard(selectedExamId, studentId, studentName);
     } catch  {
-      toast.error('Failed to generate QuestPDF report card. Ensure marks have been submitted.');
+      toast.error('Could not create the report card. Make sure marks have been entered.');
     } finally {
       setDownloadingStudentId(null);
     }
@@ -134,7 +134,7 @@ export const ResultsViewPage: React.FC = () => {
               Class Results & Performance Reports
             </h1>
             <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-800 border border-indigo-200">
-              Institutional Reports
+              Reports
             </span>
           </div>
           <p className="text-sm text-slate-500">
@@ -239,7 +239,7 @@ export const ResultsViewPage: React.FC = () => {
               value: `${classReport.analytics.passedStudents} of ${classReport.analytics.totalStudents} passed`,
               isPositive: classReport.analytics.passPercentage >= 75,
             }}
-            description="Overall cohort clearing rate"
+            description="Share of the class that passed"
           />
 
           <StatCard
@@ -281,7 +281,7 @@ export const ResultsViewPage: React.FC = () => {
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" />
-            Class Marks Sheet (Matrix)
+            Class marks sheet
           </button>
           <button
             onClick={() => setActiveTab('analytics')}
@@ -507,7 +507,7 @@ export const ResultsViewPage: React.FC = () => {
                 Class Grade Distribution
               </h2>
               <p className="text-xs text-slate-500 mb-4">
-                Summary of student performance classifications across this cohort
+                How the class did overall
               </p>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -526,7 +526,7 @@ export const ResultsViewPage: React.FC = () => {
                       <span className="text-xl font-black text-slate-800">{g}</span>
                       <p className="text-2xl font-bold text-indigo-600 mt-1">{count}</p>
                       <span className="text-[11px] text-slate-400 font-medium">
-                        {pct}% of cohort
+                        {pct}% of class
                       </span>
                     </div>
                   );

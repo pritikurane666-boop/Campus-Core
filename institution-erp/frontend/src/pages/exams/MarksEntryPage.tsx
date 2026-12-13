@@ -154,7 +154,7 @@ export const MarksEntryPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['exams-list'] });
       queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
       refetchMarks();
-      setSuccessMessage('Exam marks successfully saved and committed to database!');
+      setSuccessMessage('Marks saved.');
       setTimeout(() => setSuccessMessage(null), 5000);
     },
     onError: (err: any) => {
@@ -300,7 +300,7 @@ export const MarksEntryPage: React.FC = () => {
                 Administrator Permission Restriction
               </p>
               <p className="text-xs text-amber-700 mt-0.5">
-                Per institutional policy, administrators cannot enter or alter student marks. Score entry is strictly restricted to assigned subject teachers. You are viewing these grades in read-only mode.
+                Only the subject teacher can enter or change these marks. You can view them here.
               </p>
             </div>
           </div>
@@ -323,7 +323,7 @@ export const MarksEntryPage: React.FC = () => {
               View-Only Access: {activeExamSubject?.subjectName || 'Subject'}
             </p>
             <p className="text-blue-700 mt-0.5">
-              You are viewing marks for classroom cohort <strong>{activeExam?.className}</strong>. As per institutional rules, only the allocated faculty teacher (<strong>{currentClassSubject?.teacherName || 'Subject Faculty'}</strong>) can edit marks for this subject.
+              You are viewing marks for <strong>{activeExam?.className}</strong>. Only the subject teacher (<strong>{currentClassSubject?.teacherName || 'not assigned yet'}</strong>) can change marks for this subject.
             </p>
           </div>
         </div>
@@ -403,13 +403,13 @@ export const MarksEntryPage: React.FC = () => {
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
             <div className="text-xs text-slate-500">
-              Class Cohort: <strong className="text-slate-800">{activeExam?.className}</strong> • Subject:{' '}
+              Class: <strong className="text-slate-800">{activeExam?.className}</strong> • Subject:{' '}
               <strong className="text-slate-800">{activeExamSubject?.subjectName}</strong> • Enrolled Students:{' '}
               <strong className="text-indigo-600">{marksState.length}</strong>
             </div>
             {canEditMarks && (
               <span className="text-xs text-slate-400">
-                Click Absent to flag non-appearance. Scores save directly into institutional database.
+                Tick Absent for students who missed the exam.
               </span>
             )}
           </div>
@@ -432,7 +432,7 @@ export const MarksEntryPage: React.FC = () => {
                     <td colSpan={6} className="py-12 text-center text-slate-400">
                       <div className="flex items-center justify-center gap-2">
                         <div className="h-5 w-5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" />
-                        <span>Loading student roster & existing grades...</span>
+                        <span>Loading students and marks...</span>
                       </div>
                     </td>
                   </tr>
@@ -537,7 +537,7 @@ export const MarksEntryPage: React.FC = () => {
                 ) : (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-slate-400">
-                      No active students found in this classroom cohort.
+                      No students in this class yet.
                     </td>
                   </tr>
                 )}
@@ -553,7 +553,7 @@ export const MarksEntryPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50 transition"
               >
                 <Save className="h-4 w-4" />
-                {saveMutation.isPending ? 'Saving Scores...' : 'Submit & Save All Marks to Database'}
+                {saveMutation.isPending ? 'Saving...' : 'Save marks'}
               </button>
             </div>
           )}
@@ -563,7 +563,7 @@ export const MarksEntryPage: React.FC = () => {
           <BookOpen className="mx-auto h-10 w-10 text-slate-400 mb-2" />
           <h3 className="text-base font-bold text-slate-800">Select Examination & Subject</h3>
           <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-            Choose an active examination cohort and subject above to load the student roll and enter or view grades.
+            Choose an exam and a subject above to enter or view marks.
           </p>
         </div>
       )}

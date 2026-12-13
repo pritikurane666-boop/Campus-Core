@@ -55,7 +55,7 @@ export const NoticesPage: React.FC = () => {
       setTitle('');
       setContent('');
       setIsPinned(false);
-      toast.success('Notice published successfully!');
+      toast.success('Notice published.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -102,8 +102,8 @@ export const NoticesPage: React.FC = () => {
           </div>
           <p className="text-sm text-slate-500">
             {isTeacher && !isAdmin
-              ? 'Broadcast urgent notices, schedule updates, and circulars directly to your allocated classroom cohort'
-              : 'Institutional announcements, academic calendars, holiday notices and emergency alerts'}
+              ? 'Send notices to the classes you teach'
+              : 'College announcements, holidays and class notices'}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -281,7 +281,7 @@ export const NoticesPage: React.FC = () => {
           {/* If teacher, strictly allow selecting their allocated class */}
           {isTeacher && !isAdmin ? (
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Target Classroom Cohort *</label>
+              <label className="block text-xs font-semibold text-slate-700">Class *</label>
               <select
                 value={targetClassRoomId}
                 onChange={(e) => setTargetClassRoomId(e.target.value)}
@@ -309,7 +309,7 @@ export const NoticesPage: React.FC = () => {
                 <option value="HOD">HOD (Head of Department)</option>
                 <option value="Teacher">Faculty Only</option>
                 <option value="Student">Students Only</option>
-                <option value="SpecificClass">Specific Classroom Cohort</option>
+                <option value="SpecificClass">One class</option>
               </select>
 
               {audience === 'SpecificClass' && (
@@ -320,7 +320,7 @@ export const NoticesPage: React.FC = () => {
                     onChange={(e) => setTargetClassRoomId(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                   >
-                    <option value="">-- Choose Target Classroom --</option>
+                    <option value="">-- Choose a class --</option>
                     {classes?.map((c) => (
                       <option key={c.id} value={c.id}>
                         {classOptionLabel(c)}

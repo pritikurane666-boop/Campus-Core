@@ -29,7 +29,7 @@ export const AdmissionsQueuePage: React.FC = () => {
       setDownloadingDocId(docId);
       await admissionsApi.downloadDocument(docId, fileName);
     } catch  {
-      toast.error('Failed to download document.');
+      toast.error('Could not download the document. Please try again.');
     } finally {
       setDownloadingDocId(null);
     }
@@ -39,7 +39,7 @@ export const AdmissionsQueuePage: React.FC = () => {
     try {
       await admissionsApi.viewDocument(docId);
     } catch  {
-      toast.error('Failed to open document preview.');
+      toast.error('Could not open the document. Please try again.');
     }
   };
 
@@ -48,7 +48,7 @@ export const AdmissionsQueuePage: React.FC = () => {
       setIsExporting(true);
       await admissionsApi.exportCsv(statusFilter || undefined);
     } catch  {
-      toast.error('Failed to export admissions CSV');
+      toast.error('Could not export the list. Please try again.');
     } finally {
       setIsExporting(false);
     }
@@ -104,7 +104,7 @@ export const AdmissionsQueuePage: React.FC = () => {
         });
       }
 
-      setActionSuccess(`Application successfully marked as ${variables.newStatus}! If Approved, student record & portal credentials have been generated and synchronized across all directories.`);
+      setActionSuccess(`Application marked as ${variables.newStatus}.${variables.newStatus === 'Approved' ? ' The student and their login have been created.' : ''}`);
       setSelectedAdmission(null);
       setRemarks('');
       setTimeout(() => setActionSuccess(null), 8000);
@@ -211,7 +211,7 @@ export const AdmissionsQueuePage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Admissions Application Review</h1>
           <p className="text-sm text-slate-500">
-            Verify submitted admission applications, review credentials, and enroll approved candidates
+            Review admission applications and enroll the students you approve
           </p>
         </div>
         <div className="flex items-center gap-2">

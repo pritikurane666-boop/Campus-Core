@@ -43,7 +43,7 @@ export const ForgotPasswordPage: React.FC = () => {
           </div>
 
           <p className="text-xs text-slate-500 dark:text-slate-400 my-4 leading-relaxed">
-            Enter your registered institutional email address. We will email you a reset link and code to reset your password.
+            Enter the email you sign in with. We'll email you a code to reset your password.
           </p>
 
           {error && (
@@ -71,7 +71,7 @@ export const ForgotPasswordPage: React.FC = () => {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Registered Institutional Email
+                  Email
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -180,7 +180,7 @@ export const ResetPasswordPage: React.FC = () => {
                 <CheckCircle2 className="w-5 h-5 text-emerald-600" /> Password Reset Successful!
               </div>
               <p className="leading-relaxed">
-                Your password has been updated across your portal. You can now log in using your new credentials.
+                Your password has been changed. You can now sign in with it.
               </p>
               <Link
                 to="/login"

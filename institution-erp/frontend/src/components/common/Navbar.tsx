@@ -49,7 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
     setIsSubmitting(true);
     try {
       await authApi.changePassword({ currentPassword, newPassword });
-      setSuccessMessage('Password changed successfully! Your account credentials have been updated.');
+      setSuccessMessage('Password changed.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -146,7 +146,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
       >
         <form onSubmit={handlePasswordSubmit} className="space-y-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Update your login credentials. Applicable to all account roles (Student, Teacher, Admin).
+            Choose a new password for signing in.
           </p>
 
           {error && (

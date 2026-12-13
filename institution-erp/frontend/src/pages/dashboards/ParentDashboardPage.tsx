@@ -321,7 +321,7 @@ export const ParentDashboardPage: React.FC = () => {
             <div className="flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 backdrop-blur-md border border-white/10 text-xs text-slate-200">
               <Sparkles className="h-4 w-4 text-amber-400" />
               <span>
-                {isStudent ? 'Authenticated Student Access' : 'Faculty & Administrative Portal Inspection'}
+                {isStudent ? 'Your profile' : 'Choose a student to view their records'}
               </span>
             </div>
           </div>
@@ -382,11 +382,11 @@ export const ParentDashboardPage: React.FC = () => {
               <div>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Users className="h-5 w-5 text-indigo-600" />
-                  <span>{isTeacher && !isHod ? 'Class Students Portal' : 'Institutional Student Directory'}</span>
+                  <span>{isTeacher && !isHod ? 'Class Students Portal' : 'Student Directory'}</span>
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {isTeacher && !isHod
-                    ? 'Select any enrolled student from your allocated class cohorts to inspect their academic portal records'
+                    ? 'Choose a student from your classes to see their attendance, marks and fees'
                     : 'Select any enrolled student to preview their personal reports, attendance, fees, and academic performance'}
                 </p>
               </div>
@@ -986,7 +986,7 @@ export const ParentDashboardPage: React.FC = () => {
           }`}
         >
           <IndianRupee className="h-4 w-4 text-emerald-500" />
-          <span>Fee Ledger & Receipts ({formatINR(totalBalanceDue)} Due)</span>
+          <span>Fees & receipts ({formatINR(totalBalanceDue)} Due)</span>
         </button>
 
         <button
@@ -1232,7 +1232,7 @@ export const ParentDashboardPage: React.FC = () => {
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <CalendarCheck className="h-5 w-5 text-emerald-600" />
-              <span>Student Attendance Record & Statutory Compliance</span>
+              <span>Attendance</span>
             </h2>
             <p className="text-xs text-slate-500">
               Days present, absent and late so far
@@ -1301,7 +1301,7 @@ export const ParentDashboardPage: React.FC = () => {
                 <p className="mt-1 text-2xl font-black text-emerald-600 dark:text-emerald-400">
                   {attendanceSummary?.presentDays ?? 0}
                 </p>
-                <p className="mt-1 text-[10px] text-emerald-600/70">Verified presence in class</p>
+                <p className="mt-1 text-[10px] text-emerald-600/70">Days in class</p>
               </div>
 
               <div className="rounded-xl border border-rose-200 dark:border-rose-900/40 bg-rose-50/40 dark:bg-rose-950/20 p-4 text-center">
@@ -1309,7 +1309,7 @@ export const ParentDashboardPage: React.FC = () => {
                 <p className="mt-1 text-2xl font-black text-rose-600 dark:text-rose-400">
                   {attendanceSummary?.absentDays ?? 0}
                 </p>
-                <p className="mt-1 text-[10px] text-rose-600/70">Unexcused absences</p>
+                <p className="mt-1 text-[10px] text-rose-600/70">Days absent</p>
               </div>
 
               <div className="rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/40 dark:bg-amber-950/20 p-4 text-center">
@@ -1317,7 +1317,7 @@ export const ParentDashboardPage: React.FC = () => {
                 <p className="mt-1 text-2xl font-black text-amber-600 dark:text-amber-400">
                   {attendanceSummary?.lateDays ?? 0}
                 </p>
-                <p className="mt-1 text-[10px] text-amber-600/70">Tardy arrivals</p>
+                <p className="mt-1 text-[10px] text-amber-600/70">Days arrived late</p>
               </div>
             </div>
 
@@ -1358,7 +1358,7 @@ export const ParentDashboardPage: React.FC = () => {
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <IndianRupee className="h-5 w-5 text-emerald-600" />
-                <span>Student Fee Ledger & Payment Receipts</span>
+                <span>Fees & payment receipts</span>
               </h2>
               <p className="text-xs text-slate-500">
                 Term tuition structure, installments, verified payments, and downloadable tax receipts
@@ -1374,7 +1374,7 @@ export const ParentDashboardPage: React.FC = () => {
                 <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
                   {formatINR(totalPayableAll)}
                 </p>
-                <p className="mt-1 text-[10px] text-slate-400">Institutional assessment</p>
+                <p className="mt-1 text-[10px] text-slate-400">Total fees for the year</p>
               </div>
 
               <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/50 dark:bg-emerald-950/30 p-4">
@@ -1611,7 +1611,7 @@ export const ParentDashboardPage: React.FC = () => {
                 <Calendar className="mx-auto h-8 w-8 text-slate-400" />
                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">No periods scheduled for {dashboardData.className} yet.</p>
                 <Link to="/timetable" className="inline-block text-xs font-bold text-indigo-600 hover:underline">
-                  Check institutional timetable &rarr;
+                  See the timetable &rarr;
                 </Link>
               </div>
             )}
@@ -1631,7 +1631,7 @@ export const ParentDashboardPage: React.FC = () => {
                 <span>Campus Noticeboard & Official Circulars</span>
               </h2>
               <p className="text-xs text-slate-500">
-                Official institutional circulars, academic notices, and class announcements for {dashboardData.className}
+                Notices for {dashboardData.className} and the whole college
               </p>
             </div>
             <Link

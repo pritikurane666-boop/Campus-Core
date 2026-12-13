@@ -86,7 +86,7 @@ export const AccountantDashboardPage: React.FC = () => {
     try {
       await feesApi.downloadReceipt(paymentId, receiptNo || 'Receipt');
     } catch  {
-      toast.error('Failed to download PDF receipt. Please check server logs.');
+      toast.error('Could not download the receipt. Please try again.');
     }
   };
 
@@ -96,7 +96,7 @@ export const AccountantDashboardPage: React.FC = () => {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Finance & Fee Operations</h1>
-          <p className="text-sm text-slate-500">Real-time collections, outstanding balances, defaulters tracking</p>
+          <p className="text-sm text-slate-500">Collections, fees still due and students who are behind</p>
         </div>
         <div className="flex items-center gap-2">
           <Link
@@ -168,7 +168,7 @@ export const AccountantDashboardPage: React.FC = () => {
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-base font-semibold text-slate-900">Outstanding Dues by Classroom</h2>
-          <p className="mb-4 text-xs text-slate-500">Unpaid fee balances per class cohort</p>
+          <p className="mb-4 text-xs text-slate-500">Unpaid fees by class</p>
           <div className="h-64">
             <Bar
               data={duesChartData}
@@ -188,10 +188,10 @@ export const AccountantDashboardPage: React.FC = () => {
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold text-slate-900">Recent Transactions & Receipts</h2>
-            <p className="text-xs text-slate-500">Latest payments verified with generated QuestPDF receipts</p>
+            <p className="text-xs text-slate-500">Latest payments and their receipts</p>
           </div>
           <Link to="/fees" className="text-xs font-semibold text-indigo-600 hover:underline">
-            Manage Complete Ledger &rarr;
+            All fees &rarr;
           </Link>
         </div>
 

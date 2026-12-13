@@ -245,7 +245,7 @@ export const ClassesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
       queryClient.invalidateQueries({ queryKey: ['departments'] });
       setIsAddClassModalOpen(false);
-      toast.success(editingClassId ? 'Class updated successfully!' : 'Class created successfully!');
+      toast.success(editingClassId ? 'Class updated.' : 'Class created.');
       setEditingClassId(null);
       setClassName('');
     },
@@ -306,7 +306,7 @@ export const ClassesPage: React.FC = () => {
       setNewSubCode('');
       setNewSubDesc('');
       setNewSubTeacherIds([]);
-      toast.success('New subject added to curriculum catalog!');
+      toast.success('Subject added.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -369,7 +369,7 @@ export const ClassesPage: React.FC = () => {
     onSuccess: () => {
       refetchClassSubjects();
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
-      toast.success('Subject successfully removed from class curriculum.');
+      toast.success('Subject removed from the class.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -382,7 +382,7 @@ export const ClassesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
       queryClient.invalidateQueries({ queryKey: ['departments'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
-      toast.success('Class deleted successfully!');
+      toast.success('Class deleted.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -518,7 +518,7 @@ export const ClassesPage: React.FC = () => {
           <div className="mt-3.5 rounded-xl bg-slate-50 p-3.5 text-xs">
             <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
               <div>
-                <span className="text-[11px] font-medium text-slate-400">Enrolled Cohort</span>
+                <span className="text-[11px] font-medium text-slate-400">Enrolled</span>
                 <p className="font-bold text-slate-900 text-sm">{plural(cls.studentCount, 'Student')}</p>
               </div>
               <div className="text-center">
@@ -613,12 +613,12 @@ export const ClassesPage: React.FC = () => {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {isTeacher ? 'My Allotted Classrooms & Curriculum' : 'Classrooms & Academic Cohorts'}
+            {isTeacher ? 'My classes' : 'Classes & Departments'}
           </h1>
           <p className="text-sm text-slate-500">
             {isTeacher
-              ? 'View syllabus, subject teachers, and enrolled student roster for your allocated class cohorts'
-              : 'Define institutional classes, sections, seat capacities, subject curricula, and student cohorts'}
+              ? 'Subjects, teachers and students in the classes you teach'
+              : 'Departments, classes, their subjects, teachers and students'}
           </p>
         </div>
         {isAdmin && (
@@ -776,7 +776,7 @@ export const ClassesPage: React.FC = () => {
       <Modal
         isOpen={isAddClassModalOpen}
         onClose={() => setIsAddClassModalOpen(false)}
-        title={editingClassId ? 'Edit Class' : 'Create New Classroom Cohort'}
+        title={editingClassId ? 'Edit class' : 'Create class'}
       >
         <div className="space-y-4">
           <div>
@@ -1395,9 +1395,7 @@ export const ClassesPage: React.FC = () => {
 
             {/* Modal Footer */}
             <div className="flex justify-between items-center border-t border-slate-200 pt-4">
-              <span className="text-xs text-slate-400">
-                Classroom Cohort ID: <code className="font-mono text-slate-500">{selectedClass.id.slice(0, 13)}...</code>
-              </span>
+              <span className="text-xs text-slate-400">{selectedClass.academicYearName}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -1532,7 +1530,7 @@ export const ClassesPage: React.FC = () => {
             <div className="rounded-xl border border-indigo-150 bg-gradient-to-r from-indigo-50/90 to-purple-50/40 p-4">
               <div className="flex items-center justify-between text-xs">
                 <div>
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Classroom Cohort</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Class</span>
                   <p className="font-bold text-slate-900 text-sm">{allotTargetClass.fullName}</p>
                   <p className="text-[11px] text-slate-500">{allotTargetClass.academicYearName || 'Current Session'}</p>
                 </div>
@@ -1571,7 +1569,7 @@ export const ClassesPage: React.FC = () => {
                 ))}
               </select>
               <p className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
-                Assigning a Class Teacher designates them as the primary mentor, daily attendance coordinator, and parent liaison for this cohort.
+                The class teacher looks after this class and is the main contact for parents.
               </p>
             </div>
 
@@ -1717,7 +1715,7 @@ export const ClassesPage: React.FC = () => {
                 <span>Also designate as <strong>Class Teacher</strong> for {allotFacultyModal.classRoom.fullName}</span>
               </label>
               <p className="mt-1 text-[10px] text-slate-500 pl-6">
-                This teacher will be displayed dynamically as the main cohort advisor and attendance authority.
+                They will be shown as the class teacher for this class.
               </p>
             </div>
 

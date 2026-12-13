@@ -161,7 +161,7 @@ export const StudentsListPage: React.FC = () => {
           generatedAtUtc: res.credentialSlip.generatedAtUtc,
         });
       } else {
-        toast.success('Student successfully enrolled and account created!');
+        toast.success('Student enrolled.');
       }
     },
     onError: (err: any) => {
@@ -279,7 +279,7 @@ export const StudentsListPage: React.FC = () => {
       setIsExporting(true);
       await studentsApi.exportCsv(selectedClassId || undefined);
     } catch  {
-      toast.error('Failed to export students CSV');
+      toast.error('Could not export the list. Please try again.');
     } finally {
       setIsExporting(false);
     }
@@ -428,7 +428,7 @@ export const StudentsListPage: React.FC = () => {
           </h1>
           <p className="text-sm text-slate-500">
             {isTeacher && !isAdmin
-              ? 'Active student cohort roster and profile details for your assigned classroom cohorts'
+              ? 'Students in the classes you teach'
               : 'Comprehensive student roll, enrollment details, academic records and demographic profiles'}
           </p>
         </div>
