@@ -6,6 +6,7 @@ using InstitutionErp.Application.DTOs;
 using InstitutionErp.Domain.Entities;
 using InstitutionErp.Domain.Enums;
 using InstitutionErp.Infrastructure.Persistence;
+using InstitutionErp.Api.Services;
 
 namespace InstitutionErp.Api.Controllers;
 
@@ -256,13 +257,16 @@ public class ClassesController : ControllerBase
     [Authorize(Roles = "HOD")]
     public async Task<ActionResult<ClassRoomDto>> Create([FromBody] CreateClassRoomRequest request)
     {
+        var (year, classError) = await ValidateClassAsync(request.Name, request.Section, request.Capacity, request.AcademicYearId, null);
+        if (classError != null) return BadRequest(new { message = classError });
+
         var (department, departmentError) = await FindDepartmentAsync(request.DepartmentId);
         if (departmentError != null) return departmentError;
 
         var cr = new ClassRoom
         {
-            Name = request.Name,
-            Section = request.Section,
+            Name = request.Name.Trim(),
+            Section = request.Section.Trim(),
             Capacity = request.Capacity,
             AcademicYearId = request.AcademicYearId,
             DepartmentId = department?.Id
@@ -272,6 +276,7 @@ public class ClassesController : ControllerBase
         await _db.SaveChangesAsync();
 
         await _auditLogService.LogAsync("CreateClass", "ClassRoom", cr.Id.ToString(), null, request);
+        DashboardCache.Invalidate(HttpContext);
 
         return CreatedAtAction(nameof(GetClass), new { id = cr.Id }, new ClassRoomDto
         {
@@ -281,6 +286,7 @@ public class ClassesController : ControllerBase
             FullName = cr.FullName,
             Capacity = cr.Capacity,
             AcademicYearId = cr.AcademicYearId,
+            AcademicYearName = year!.Name,
             DepartmentId = cr.DepartmentId,
             DepartmentName = department?.Name,
             StudentCount = 0,
@@ -298,18 +304,23 @@ public class ClassesController : ControllerBase
             .FirstOrDefaultAsync(c => c.Id == id);
         if (cr == null) return NotFound(new { message = "Class not found." });
 
+        var (year, classError) = await ValidateClassAsync(request.Name, request.Section, request.Capacity, request.AcademicYearId, id);
+        if (classError != null) return BadRequest(new { message = classError });
+
         var (department, departmentError) = await FindDepartmentAsync(request.DepartmentId);
         if (departmentError != null) return departmentError;
 
-        cr.Name = request.Name;
-        cr.Section = request.Section;
+        cr.Name = request.Name.Trim();
+        cr.Section = request.Section.Trim();
         cr.Capacity = request.Capacity;
         cr.AcademicYearId = request.AcademicYearId;
+        cr.AcademicYear = year!;
         cr.DepartmentId = department?.Id;
         cr.Department = department;
 
         await _db.SaveChangesAsync();
         await _auditLogService.LogAsync("UpdateClass", "ClassRoom", cr.Id.ToString(), null, request);
+        DashboardCache.Invalidate(HttpContext);
 
         return Ok(new ClassRoomDto
         {
@@ -354,10 +365,36 @@ public class ClassesController : ControllerBase
         await _db.SaveChangesAsync();
 
         await _auditLogService.LogAsync("DeleteClass", "ClassRoom", id.ToString());
+        DashboardCache.Invalidate(HttpContext);
         return Ok(new { message = "Class deleted successfully." });
     }
 
-        /// <summary>No department chosen is fine; an unknown or deleted one is refused.</summary>
+    /// <summary>
+    /// Name and section are required, capacity must be positive, the academic year must exist, and no other
+    /// (non-deleted) class in that year may have the same name and section, ignoring case.
+    /// </summary>
+    private async Task<(AcademicYear? Year, string? Error)> ValidateClassAsync(string? name, string? section, int capacity, Guid academicYearId, Guid? editingId)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return (null, "Enter the class name.");
+        if (string.IsNullOrWhiteSpace(section)) return (null, "Enter the section.");
+        if (capacity <= 0) return (null, "Capacity must be greater than zero.");
+
+        var year = academicYearId == Guid.Empty ? null : await _db.AcademicYears.FirstOrDefaultAsync(y => y.Id == academicYearId);
+        if (year == null) return (null, "Choose a valid academic year.");
+
+        var lowerName = name.Trim().ToLower();
+        var lowerSection = section.Trim().ToLower();
+        var duplicate = await _db.Classes.AnyAsync(c =>
+            c.AcademicYearId == academicYearId &&
+            c.Name.ToLower() == lowerName &&
+            c.Section.ToLower() == lowerSection &&
+            (editingId == null || c.Id != editingId));
+        if (duplicate) return (null, $"{name.Trim()} - {section.Trim()} already exists in {year.Name}.");
+
+        return (year, null);
+    }
+
+    /// <summary>No department chosen is fine; an unknown or deleted one is refused.</summary>
     private async Task<(Department? Department, ActionResult? Error)> FindDepartmentAsync(Guid? departmentId)
     {
         if (departmentId == null || departmentId == Guid.Empty) return (null, null);
