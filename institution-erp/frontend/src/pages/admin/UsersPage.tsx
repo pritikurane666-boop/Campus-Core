@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api/endpoints';
 import { User } from '../../types';
@@ -10,6 +10,8 @@ import { getErrorMessage } from '../../utils/errorMessage';
 import { useAuth } from '../../store/authContext';
 
 import { toast, confirmDialog } from '../../utils/feedback';
+import { naturalCompare } from '../../utils/format';
+import { CredentialSlipModal, CredentialSlipData } from '../../components/common/CredentialSlipModal';
 
 const ALL_ROLES = ['HOD', 'Teacher'];
 
@@ -25,8 +27,8 @@ export const UsersPage: React.FC = () => {
   const [resetModalUser, setResetModalUser] = useState<User | null>(null);
   const [newPassword, setNewPassword] = useState('');
 
-  // Delete account confirmation
-  const [deleteUserTarget, setDeleteUserTarget] = useState<User | null>(null);
+  // Login details shown once after creating an account or resetting a password
+  const [credentialSlip, setCredentialSlip] = useState<CredentialSlipData | null>(null);
 
   // Edit roles modal state
   const [editRolesUser, setEditRolesUser] = useState<User | null>(null);
@@ -55,6 +57,13 @@ export const UsersPage: React.FC = () => {
     }
   };
 
+  // Number of HOD accounts: the last HOD cannot lose the role, so its × is hidden.
+  const { data: hodPage } = useQuery({
+    queryKey: ['users-list', 'hod-count'],
+    queryFn: () => adminApi.getUsers({ page: 1, pageSize: 1, role: 'HOD' }),
+  });
+  const hodCount = hodPage?.totalCount;
+
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['users-list', page, search, roleFilter],
     queryFn: () => adminApi.getUsers({
@@ -78,15 +87,24 @@ export const UsersPage: React.FC = () => {
   });
 
   const createUserMutation = useMutation({
-    mutationFn: (userData: any) => adminApi.createUser(userData),
-    onSuccess: () => {
+    mutationFn: (userData: { firstName: string; lastName: string; email: string; password: string; roles: string[] }) =>
+      adminApi.createUser(userData),
+    onSuccess: (created, sent) => {
       invalidateAccountViews();
       setIsAddUserModalOpen(false);
       setFirstName('');
       setLastName('');
       setEmail('');
       setPassword('');
-      toast.success('Account created.');
+      setCredentialSlip({
+        title: 'Account created: login details',
+        fullName: created?.fullName || `${sent.firstName} ${sent.lastName}`.trim(),
+        role: sent.roles.join(', '),
+        identifier: sent.email,
+        email: sent.email,
+        temporaryPassword: sent.password,
+        mustChangePassword: true,
+      });
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -96,9 +114,20 @@ export const UsersPage: React.FC = () => {
   const resetPasswordMutation = useMutation({
     mutationFn: ({ id, pass }: { id: string; pass: string }) =>
       adminApi.resetUserPassword(id, pass),
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
+      const u = resetModalUser;
       setResetModalUser(null);
-      toast.success('Password reset. Share the new password with the person.');
+      if (u) {
+        setCredentialSlip({
+          title: 'Password reset: new login details',
+          fullName: nameOf(u),
+          role: (u.roles || []).join(', '),
+          identifier: u.email,
+          email: u.email,
+          temporaryPassword: vars.pass,
+          mustChangePassword: true,
+        });
+      }
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -135,7 +164,6 @@ export const UsersPage: React.FC = () => {
     mutationFn: (id: string) => adminApi.deleteUser(id),
     onSuccess: (res) => {
       invalidateAccountViews();
-      setDeleteUserTarget(null);
       toast.success(res?.message || 'Account deleted.');
     },
     onError: (err: any) => {
@@ -144,6 +172,27 @@ export const UsersPage: React.FC = () => {
   });
 
   const nameOf = (u: User) => u.fullName || `${u.firstName} ${u.lastName}`.trim() || u.email;
+
+  // Same rule as the Teacher form: first three letters of the first name + "$123" (e.g. sar$123).
+  const standardPassword = (first: string) => {
+    const letters = first.replace(/[^a-z]/gi, '').toLowerCase();
+    return `${(letters.slice(0, 3) || 'usr').padEnd(3, 'x')}$123`;
+  };
+
+  // Stable order: by name, so rows don't jump around after a role or status change.
+  const rows = useMemo(() => [...(data?.items ?? [])].sort((a, b) => naturalCompare(nameOf(a), nameOf(b))), [data]);
+
+  const handleDeleteUser = async (u: User) => {
+    const ok = await confirmDialog({
+      title: `Delete the account of ${nameOf(u)}?`,
+      message: `${u.email}\nThey will be signed out and can no longer log in.${
+        u.roles?.includes('Teacher') ? ' Their teacher profile, class and subject allocations and timetable slots are removed too.' : ''
+      }`,
+      confirmLabel: 'Delete account',
+      tone: 'danger',
+    });
+    if (ok) deleteUserMutation.mutate(u.id);
+  };
 
   const handleRemoveRole = (u: User, r: string) => {
     const remaining = (u.roles || []).filter((x) => x !== r);
@@ -176,12 +225,20 @@ export const UsersPage: React.FC = () => {
   const roleChipClass = (r: string) =>
     r === 'HOD' ? 'bg-purple-100 text-purple-800' : r === 'Teacher' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700';
 
+  const canRemoveRole = (row: User, r: string) => {
+    if ((row.roles?.length ?? 0) < 2) return false;
+    if (r !== 'HOD') return true;
+    // You can't take HOD away from yourself, nor from the only HOD left.
+    if (row.id === currentUser?.id) return false;
+    return hodCount === undefined || hodCount > 1;
+  };
+
   const renderRoleChips = (row: User) => (
     <div className="flex flex-wrap gap-1">
       {row.roles?.map((r) => (
         <span key={r} className={`inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold ${roleChipClass(r)}`}>
           {r}
-          {(row.roles?.length ?? 0) > 1 && (
+          {canRemoveRole(row, r) && (
             <button
               type="button"
               onClick={() => handleRemoveRole(row, r)}
@@ -216,6 +273,7 @@ export const UsersPage: React.FC = () => {
         <button
           type="button"
           onClick={() => handleOpenEditRoles(row)}
+          aria-label={`Change roles for ${nameOf(row)}`}
           className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
         >
           <Shield className="h-3.5 w-3.5" />
@@ -225,8 +283,9 @@ export const UsersPage: React.FC = () => {
           type="button"
           onClick={() => {
             setResetModalUser(row);
-            setNewPassword('TempPass@123');
+            setNewPassword('');
           }}
+          aria-label={`Reset password for ${nameOf(row)}`}
           className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
         >
           <Key className="h-3.5 w-3.5" />
@@ -237,6 +296,7 @@ export const UsersPage: React.FC = () => {
             type="button"
             onClick={() => handleToggleActive(row)}
             disabled={toggleStatusMutation.isPending}
+            aria-label={`${row.isActive ? 'Deactivate' : 'Activate'} ${nameOf(row)}`}
             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50 ${
               row.isActive ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
             }`}
@@ -248,7 +308,9 @@ export const UsersPage: React.FC = () => {
         {!isSelf && (
           <button
             type="button"
-            onClick={() => setDeleteUserTarget(row)}
+            onClick={() => handleDeleteUser(row)}
+            disabled={deleteUserMutation.isPending}
+            aria-label={`Delete the account of ${nameOf(row)}`}
             className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -265,6 +327,10 @@ export const UsersPage: React.FC = () => {
   };
 
   const toggleRoleSelection = (r: string) => {
+    if (selectedRoles.includes(r) && r === 'HOD' && editRolesUser?.id === currentUser?.id) {
+      toast.error('You cannot remove the HOD role from your own account.');
+      return;
+    }
     if (selectedRoles.includes(r)) {
       if (selectedRoles.length === 1) {
         toast.error('A user must have at least one role assigned.');
@@ -378,7 +444,7 @@ export const UsersPage: React.FC = () => {
       {/* Table */}
       <DataTable
         columns={columns}
-        data={data?.items || []}
+        data={rows}
         isLoading={isLoading}
         page={page}
         totalPages={data?.totalPages || 1}
@@ -403,8 +469,9 @@ export const UsersPage: React.FC = () => {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">First Name *</label>
+              <label htmlFor="new-user-first" className="block text-xs font-semibold text-slate-700">First Name *</label>
               <input
+                id="new-user-first"
                 type="text"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
@@ -413,8 +480,9 @@ export const UsersPage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Last Name *</label>
+              <label htmlFor="new-user-last" className="block text-xs font-semibold text-slate-700">Last Name *</label>
               <input
+                id="new-user-last"
                 type="text"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
@@ -425,8 +493,9 @@ export const UsersPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Email Address *</label>
+            <label htmlFor="new-user-email" className="block text-xs font-semibold text-slate-700">Email Address *</label>
             <input
+              id="new-user-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -437,8 +506,9 @@ export const UsersPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Initial Role *</label>
+              <label htmlFor="new-user-role" className="block text-xs font-semibold text-slate-700">Initial Role *</label>
               <select
+                id="new-user-role"
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
@@ -448,16 +518,26 @@ export const UsersPage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Initial Password *</label>
+              <label htmlFor="new-user-password" className="block text-xs font-semibold text-slate-700">
+                Initial login password (optional)
+              </label>
               <input
+                id="new-user-password"
                 type="text"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
+                placeholder="Leave blank to use the standard password"
+                aria-describedby="new-user-password-help"
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs font-mono focus:border-indigo-500 focus:outline-none"
               />
             </div>
           </div>
+          <p id="new-user-password-help" className="-mt-2 text-[11px] text-slate-500">
+            If left blank, the password is the first three letters of the first name followed by $123 (e.g.{' '}
+            <span className="font-mono font-semibold text-indigo-600">{standardPassword(firstName || 'Sarah')}</span>
+            {firstName ? '' : ' for Sarah'}). You will see the login details after the account is created; they must
+            change the password when they first sign in.
+          </p>
 
           <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
             <button
@@ -469,13 +549,13 @@ export const UsersPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={!firstName || !lastName || !email || !password || createUserMutation.isPending}
+              disabled={!firstName.trim() || !lastName.trim() || !email.trim() || createUserMutation.isPending}
               onClick={() =>
                 createUserMutation.mutate({
-                  firstName,
-                  lastName,
-                  email,
-                  password,
+                  firstName: firstName.trim(),
+                  lastName: lastName.trim(),
+                  email: email.trim(),
+                  password: password.trim() || standardPassword(firstName),
                   roles: [role],
                 })
               }
@@ -492,7 +572,7 @@ export const UsersPage: React.FC = () => {
         <Modal
           isOpen={!!editRolesUser}
           onClose={() => setEditRolesUser(null)}
-          title={`Edit Roles: ${editRolesUser.fullName || editRolesUser.email}`}
+          title={`Edit roles: ${nameOf(editRolesUser)}`}
         >
           <div className="space-y-4">
             <p className="text-xs text-slate-500">
@@ -507,6 +587,7 @@ export const UsersPage: React.FC = () => {
                     key={r}
                     type="button"
                     onClick={() => toggleRoleSelection(r)}
+                    aria-pressed={isSelected}
                     className={`flex items-center justify-between rounded-lg border p-2.5 text-xs font-semibold transition-all ${
                       isSelected
                         ? 'border-indigo-600 bg-indigo-50 text-indigo-900 shadow-sm'
@@ -546,44 +627,6 @@ export const UsersPage: React.FC = () => {
         </Modal>
       )}
 
-      {/* Delete Account Modal */}
-      {deleteUserTarget && (
-        <Modal
-          isOpen={!!deleteUserTarget}
-          onClose={() => setDeleteUserTarget(null)}
-          title="Delete account"
-        >
-          <div className="space-y-4">
-            <p className="text-sm text-slate-700">
-              Delete the account of <span className="font-bold">{nameOf(deleteUserTarget)}</span>{' '}
-              (<span className="font-mono">{deleteUserTarget.email}</span>)?
-            </p>
-            <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800">
-              They will be signed out and can no longer log in.
-              {deleteUserTarget.roles?.includes('Teacher') &&
-                ' Their teacher profile, class and subject allocations and timetable slots are removed too.'}
-            </div>
-            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
-              <button
-                type="button"
-                onClick={() => setDeleteUserTarget(null)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={deleteUserMutation.isPending}
-                onClick={() => deleteUserMutation.mutate(deleteUserTarget.id)}
-                className="rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                {deleteUserMutation.isPending ? 'Deleting...' : 'Delete account'}
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
       {/* Reset Password Modal */}
       {resetModalUser && (
         <Modal
@@ -594,16 +637,19 @@ export const UsersPage: React.FC = () => {
           <div className="space-y-4">
             <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
               The old password for <span className="font-mono font-bold break-all">{resetModalUser.email}</span> stops
-              working straight away. Share the new one with the person; they can change it after signing in.
+              working straight away. You will see the new login details next; share them with the person. They must
+              change the password when they sign in.
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700">New password *</label>
+              <label htmlFor="reset-user-password" className="block text-xs font-semibold text-slate-700">New password *</label>
               <input
+                id="reset-user-password"
                 type="text"
+                autoFocus
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs font-mono focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -618,14 +664,14 @@ export const UsersPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={newPassword.length < 6 || resetPasswordMutation.isPending}
+                disabled={newPassword.trim().length < 8 || resetPasswordMutation.isPending}
                 onClick={() =>
                   resetPasswordMutation.mutate({
                     id: resetModalUser.id,
-                    pass: newPassword,
+                    pass: newPassword.trim(),
                   })
                 }
-                className="rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 {resetPasswordMutation.isPending ? 'Resetting...' : 'Reset password'}
               </button>
@@ -633,6 +679,8 @@ export const UsersPage: React.FC = () => {
           </div>
         </Modal>
       )}
+
+      <CredentialSlipModal isOpen={!!credentialSlip} onClose={() => setCredentialSlip(null)} data={credentialSlip} />
     </div>
   );
 };

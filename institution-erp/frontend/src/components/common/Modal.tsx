@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export interface ModalProps {
@@ -51,7 +52,9 @@ export const Modal: React.FC<ModalProps> = ({
 
   if (!isOpen) return null;
 
-  return (
+  // Render into <body>: a page wrapper with a transform/animation would otherwise trap this
+  // fixed overlay inside it, leaving the sticky header uncovered above the backdrop.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
       {/* Backdrop */}
       <div
@@ -84,7 +87,8 @@ export const Modal: React.FC<ModalProps> = ({
         {/* Content */}
         <div className="p-4 sm:p-6 overflow-y-auto overflow-x-hidden">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
