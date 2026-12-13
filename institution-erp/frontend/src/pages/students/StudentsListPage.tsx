@@ -10,6 +10,7 @@ import { Search, Download, Eye, EyeOff, Trash2, Plus, Edit, KeyRound, Copy, Chec
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
+import { toast } from '../../utils/feedback';
 export const StudentsListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -158,11 +159,11 @@ export const StudentsListPage: React.FC = () => {
           generatedAtUtc: res.credentialSlip.generatedAtUtc,
         });
       } else {
-        alert('Student successfully enrolled and account created!');
+        toast.success('Student successfully enrolled and account created!');
       }
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -198,7 +199,7 @@ export const StudentsListPage: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -207,10 +208,10 @@ export const StudentsListPage: React.FC = () => {
     onSuccess: () => {
       invalidateAllStudentCaches();
       setEditingStudent(null);
-      alert('Student record updated successfully across all portals and directories!');
+      toast.success('Student record updated successfully across all portals and directories!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -221,7 +222,7 @@ export const StudentsListPage: React.FC = () => {
       setSelectedStudent(null);
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -261,7 +262,7 @@ export const StudentsListPage: React.FC = () => {
       setIsExporting(true);
       await studentsApi.exportCsv(selectedClassId || undefined);
     } catch  {
-      alert('Failed to export students CSV');
+      toast.error('Failed to export students CSV');
     } finally {
       setIsExporting(false);
     }

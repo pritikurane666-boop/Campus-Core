@@ -8,6 +8,7 @@ import { Shield, Plus, Search, CheckCircle, XCircle, Key, Filter, RefreshCw, Tra
 import { getErrorMessage } from '../../utils/errorMessage';
 import { useAuth } from '../../store/authContext';
 
+import { toast } from '../../utils/feedback';
 const ALL_ROLES = ['HOD', 'Teacher'];
 
 export const UsersPage: React.FC = () => {
@@ -53,7 +54,7 @@ export const UsersPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['users-list'] });
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -66,10 +67,10 @@ export const UsersPage: React.FC = () => {
       setLastName('');
       setEmail('');
       setPassword('');
-      alert('System user account created successfully!');
+      toast.success('System user account created successfully!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -78,10 +79,10 @@ export const UsersPage: React.FC = () => {
       adminApi.resetUserPassword(id, pass),
     onSuccess: () => {
       setResetModalUser(null);
-      alert('User password has been reset successfully!');
+      toast.success('User password has been reset successfully!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -91,10 +92,10 @@ export const UsersPage: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users-list'] });
       setEditRolesUser(null);
-      alert('User roles updated successfully!');
+      toast.success('User roles updated successfully!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -106,7 +107,7 @@ export const UsersPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['users-list'] });
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -116,10 +117,10 @@ export const UsersPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['users-list'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
       setDeleteUserTarget(null);
-      alert(res?.message || 'Account deleted.');
+      toast.success(res?.message || 'Account deleted.');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -128,7 +129,7 @@ export const UsersPage: React.FC = () => {
   const handleRemoveRole = (u: User, r: string) => {
     const remaining = (u.roles || []).filter((x) => x !== r);
     if (remaining.length === 0) {
-      alert(`${r} is the only role of ${nameOf(u)}. To remove it, delete the account instead.`);
+      toast.error(`${r} is the only role of ${nameOf(u)}. To remove it, delete the account instead.`);
       return;
     }
     if (window.confirm(`Remove the ${r} role from ${nameOf(u)}?`)) {
@@ -144,7 +145,7 @@ export const UsersPage: React.FC = () => {
   const toggleRoleSelection = (r: string) => {
     if (selectedRoles.includes(r)) {
       if (selectedRoles.length === 1) {
-        alert('A user must have at least one role assigned.');
+        toast.error('A user must have at least one role assigned.');
         return;
       }
       setSelectedRoles(selectedRoles.filter((item) => item !== r));

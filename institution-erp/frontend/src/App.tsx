@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './store/authContext';
 import { AppRoutes } from './routes/AppRoutes';
+import { FeedbackHost } from './components/common/FeedbackHost';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,6 +21,7 @@ export const App: React.FC = () => {
       <AuthProvider>
         <BrowserRouter>
           <AppRoutes />
+          <FeedbackHost />
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>

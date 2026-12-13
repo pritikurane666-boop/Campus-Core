@@ -5,6 +5,7 @@ import { examsApi } from '../../api/endpoints';
 import { useAuth } from '../../store/authContext';
 import { ClassStudentResult } from '../../types';
 import StatCard from '../../components/ui/StatCard';
+import { toast } from '../../utils/feedback';
 import {
   Award,
   Download,
@@ -67,10 +68,10 @@ export const ResultsViewPage: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['exams-list'] });
       queryClient.invalidateQueries({ queryKey: ['class-exam-report', selectedExamId] });
-      alert('Examination published successfully! Final results are now visible across student portals.');
+      toast.success('Examination published successfully! Final results are now visible across student portals.');
     },
     onError: (err: any) => {
-      alert(`Publish failed: ${err.response?.data?.message || err.message}`);
+      toast.error(`Publish failed: ${err.response?.data?.message || err.message}`);
     },
   });
 
@@ -99,7 +100,7 @@ export const ResultsViewPage: React.FC = () => {
       setIsExportingCsv(true);
       await examsApi.exportClassCsv(classReport.examId, classReport.examName, classReport.className);
     } catch (err: any) {
-      alert(`Failed to export CSV: ${err.message}`);
+      toast.error(`Failed to export CSV: ${err.message}`);
     } finally {
       setIsExportingCsv(false);
     }
@@ -116,7 +117,7 @@ export const ResultsViewPage: React.FC = () => {
       setDownloadingStudentId(studentId);
       await examsApi.downloadReportCard(selectedExamId, studentId, studentName);
     } catch  {
-      alert('Failed to generate QuestPDF report card. Ensure marks have been submitted.');
+      toast.error('Failed to generate QuestPDF report card. Ensure marks have been submitted.');
     } finally {
       setDownloadingStudentId(null);
     }

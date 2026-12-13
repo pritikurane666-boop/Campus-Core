@@ -61,6 +61,9 @@ export const Modal: React.FC<ModalProps> = ({
 
       {/* Dialog container */}
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         className={`relative w-full ${sizeClass} bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden transform animate-scale-in z-10 max-h-[90vh] flex flex-col`}
       >
         {/* Header */}
@@ -69,7 +72,9 @@ export const Modal: React.FC<ModalProps> = ({
             {title}
           </h3>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all duration-150 active:scale-95"
           >
             <X className="w-5 h-5" />

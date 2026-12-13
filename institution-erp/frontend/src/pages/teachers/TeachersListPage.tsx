@@ -9,6 +9,7 @@ import { Plus, BookOpen, Mail, Phone, Award, Calendar, Trash2, X, KeyRound, Copy
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
+import { toast } from '../../utils/feedback';
 export const TeachersListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -89,10 +90,10 @@ export const TeachersListPage: React.FC = () => {
       setAllocClassId('');
       setAllocSubjectId('');
       setIsClassTeacher(false);
-      alert('Teacher assigned successfully to classroom!');
+      toast.success('Teacher assigned successfully to classroom!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -108,10 +109,10 @@ export const TeachersListPage: React.FC = () => {
           allocations: prev.allocations?.filter((a) => a.id !== deallocateMutation.variables?.allocationId) || [],
         };
       });
-      alert(res?.message || 'Faculty successfully deallocated from classroom!');
+      toast.success(res?.message || 'Faculty successfully deallocated from classroom!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -145,11 +146,11 @@ export const TeachersListPage: React.FC = () => {
           generatedAtUtc: res.credentialSlip.generatedAtUtc,
         });
       } else {
-        alert('Teacher profile and login credentials created successfully!');
+        toast.success('Teacher profile and login credentials created successfully!');
       }
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -185,7 +186,7 @@ export const TeachersListPage: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -193,10 +194,10 @@ export const TeachersListPage: React.FC = () => {
     mutationFn: (id: string) => teachersApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['teachers-list'] });
-      alert('Faculty member successfully deactivated/removed.');
+      toast.success('Faculty member successfully deactivated/removed.');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -204,10 +205,10 @@ export const TeachersListPage: React.FC = () => {
     mutationFn: (data: any) => teachersApi.markAttendance(data),
     onSuccess: () => {
       refetchAttendance();
-      alert('Faculty attendance recorded successfully!');
+      toast.success('Faculty attendance recorded successfully!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 

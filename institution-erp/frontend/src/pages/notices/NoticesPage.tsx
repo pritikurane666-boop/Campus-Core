@@ -9,6 +9,7 @@ import { Pin, Plus, Trash2, Calendar, Filter, BookOpen, Award, ArrowLeft } from 
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
+import { toast } from '../../utils/feedback';
 export const NoticesPage: React.FC = () => {
   const { user, hasRole } = useAuth();
   const isHod = hasRole('HOD');
@@ -52,10 +53,10 @@ export const NoticesPage: React.FC = () => {
       setTitle('');
       setContent('');
       setIsPinned(false);
-      alert('Notice published successfully!');
+      toast.success('Notice published successfully!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -65,7 +66,7 @@ export const NoticesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['notices-list'] });
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 

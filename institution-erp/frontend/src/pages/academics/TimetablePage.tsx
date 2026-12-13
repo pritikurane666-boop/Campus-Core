@@ -9,6 +9,7 @@ import { Plus, Trash2, Clock, MapPin, User, BookOpen, Lock, Unlock, AlertTriangl
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
+import { toast } from '../../utils/feedback';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export interface PeriodColumn {
@@ -186,10 +187,10 @@ export const TimetablePage: React.FC = () => {
     onSuccess: (res: any) => {
       refetchYearStatus();
       queryClient.invalidateQueries({ queryKey: ['timetable-year-status'] });
-      alert(res?.message || 'Timetable has been officially fixed and locked for this academic year!');
+      toast.success(res?.message || 'Timetable has been officially fixed and locked for this academic year!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -198,16 +199,16 @@ export const TimetablePage: React.FC = () => {
     onSuccess: (res: any) => {
       refetchYearStatus();
       queryClient.invalidateQueries({ queryKey: ['timetable-year-status'] });
-      alert(res?.message || 'Timetable unlocked for adjustments.');
+      toast.success(res?.message || 'Timetable unlocked for adjustments.');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
   const handleToggleFixTimetable = () => {
     if (!academicYearId) {
-      alert('Academic year is not specified for this classroom cohort.');
+      toast.error('Academic year is not specified for this classroom cohort.');
       return;
     }
 
@@ -239,10 +240,10 @@ export const TimetablePage: React.FC = () => {
       setIsAddModalOpen(false);
       setSubjectId('');
       setTeacherId('');
-      alert('Timetable period scheduled successfully!');
+      toast.success('Timetable period scheduled successfully!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -254,7 +255,7 @@ export const TimetablePage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -685,7 +686,7 @@ export const TimetablePage: React.FC = () => {
                         <button
                           onClick={() => {
                             if (isTimetableLocked) {
-                              alert('Timetable is fixed and locked for this academic year.');
+                              toast.error('Timetable is fixed and locked for this academic year.');
                               return;
                             }
                             setDayOfWeek(dayIdx);
@@ -879,7 +880,7 @@ export const TimetablePage: React.FC = () => {
             <button
               onClick={() => {
                 if (!subjectId || !teacherId) {
-                  alert('Please select both a classroom subject and an assigned teacher.');
+                  toast.error('Please select both a classroom subject and an assigned teacher.');
                   return;
                 }
                 createSlotMutation.mutate({

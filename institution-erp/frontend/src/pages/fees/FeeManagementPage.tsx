@@ -7,6 +7,7 @@ import Modal from '../../components/ui/Modal';
 import { Skeleton } from '../../components/common/Skeleton';
 import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
+import { toast } from '../../utils/feedback';
 import {
   Search,
   CreditCard,
@@ -126,10 +127,10 @@ export const FeeManagementPage: React.FC = () => {
       const firstPaymentId = res.payments?.[0]?.id || '';
       const receiptNo = res.receiptNumber || 'REC';
       setLastPaymentResult({ id: firstPaymentId, receiptNumber: receiptNo });
-      alert(`Fee payment recorded successfully! Official receipt #${receiptNo} generated. Click 'Download QuestPDF Receipt' to save.`);
+      toast.success(`Fee payment recorded successfully! Official receipt #${receiptNo} generated. Click 'Download QuestPDF Receipt' to save.`);
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -147,10 +148,10 @@ export const FeeManagementPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['accountant-dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
       setIsStructureModalOpen(false);
-      alert('Fee structure configured and saved successfully!');
+      toast.success('Fee structure configured and saved successfully!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -167,7 +168,7 @@ export const FeeManagementPage: React.FC = () => {
       setAllClassesSummary(result);
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -177,10 +178,10 @@ export const FeeManagementPage: React.FC = () => {
     onSuccess: () => {
       refetchStructures();
       queryClient.invalidateQueries({ queryKey: ['fee-structures'] });
-      alert('Fee structure deleted successfully.');
+      toast.success('Fee structure deleted successfully.');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -203,7 +204,7 @@ export const FeeManagementPage: React.FC = () => {
       ]);
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -211,7 +212,7 @@ export const FeeManagementPage: React.FC = () => {
     try {
       await feesApi.downloadReceipt(paymentId, receiptNo);
     } catch  {
-      alert('Failed to download receipt PDF.');
+      toast.error('Failed to download receipt PDF.');
     }
   };
 
@@ -262,7 +263,7 @@ export const FeeManagementPage: React.FC = () => {
 
   const handleAddItem = (headId: string, headName: string) => {
     if (structureItems.some((it) => it.feeHeadId === headId)) {
-      alert(`${headName} is already in this plan.`);
+      toast.error(`${headName} is already in this plan.`);
       return;
     }
     setStructureItems((prev) => [
@@ -300,15 +301,15 @@ export const FeeManagementPage: React.FC = () => {
   const handleSubmitStructure = (e: React.FormEvent) => {
     e.preventDefault();
     if (!structureName.trim()) {
-      alert('Please specify a fee structure name.');
+      toast.error('Please specify a fee structure name.');
       return;
     }
     if (structureItems.length === 0) {
-      alert('Fee structure must include at least one fee head item.');
+      toast.error('Fee structure must include at least one fee head item.');
       return;
     }
     if (!selectedClassId) {
-      alert('Choose the class this fee plan is for.');
+      toast.error('Choose the class this fee plan is for.');
       return;
     }
 
@@ -369,7 +370,7 @@ export const FeeManagementPage: React.FC = () => {
     if (!studentFees || studentFees.length === 0) return;
     const pending = studentFees.filter((f) => f.balanceAmount > 0);
     if (pending.length === 0) {
-      alert('This student has cleared all pending fee obligations!');
+      toast.info('This student has cleared all pending fee obligations!');
       return;
     }
     const primary = pending[0];
@@ -401,7 +402,7 @@ export const FeeManagementPage: React.FC = () => {
     e.preventDefault();
     if (!selectedStudent) return;
     if (grandTotalPayAmount <= 0) {
-      alert('Payment amount must be greater than zero.');
+      toast.error('Payment amount must be greater than zero.');
       return;
     }
 
@@ -425,7 +426,7 @@ export const FeeManagementPage: React.FC = () => {
     }
 
     if (itemsToPay.length === 0) {
-      alert('Please select at least one fee item to pay.');
+      toast.error('Please select at least one fee item to pay.');
       return;
     }
 

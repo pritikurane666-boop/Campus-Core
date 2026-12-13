@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { Exam, StudentExamResult } from '../../types';
 
+import { toast } from '../../utils/feedback';
 export const ExamsListPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { user, hasRole } = useAuth();
@@ -87,10 +88,10 @@ export const ExamsListPage: React.FC = () => {
     mutationFn: (examId: string) => examsApi.publish(examId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['exams-list'] });
-      alert('Examination published! Final report cards are now accessible to students & parents.');
+      toast.success('Examination published! Final report cards are now accessible to students & parents.');
     },
     onError: (err: any) => {
-      alert(`Publish failed: ${err.response?.data?.detail || err.message}`);
+      toast.error(`Publish failed: ${err.response?.data?.detail || err.message}`);
     },
   });
 
@@ -100,7 +101,7 @@ export const ExamsListPage: React.FC = () => {
       setDownloadingReportId(examId);
       await examsApi.downloadReportCard(examId, myProfile.id, myProfile.fullName || 'Student');
     } catch (err: any) {
-      alert(`Failed to download report card: ${err.response?.data?.message || err.message}`);
+      toast.error(`Failed to download report card: ${err.response?.data?.message || err.message}`);
     } finally {
       setDownloadingReportId(null);
     }
@@ -112,7 +113,7 @@ export const ExamsListPage: React.FC = () => {
       setPrintingReportId(examId);
       await examsApi.printReportCard(examId, myProfile.id);
     } catch (err: any) {
-      alert(`Failed to print report card: ${err.response?.data?.message || err.message}`);
+      toast.error(`Failed to print report card: ${err.response?.data?.message || err.message}`);
     } finally {
       setPrintingReportId(null);
     }
@@ -730,9 +731,9 @@ export const ExamsListPage: React.FC = () => {
                           try {
                             await examsApi.delete(ex.id);
                             queryClient.invalidateQueries({ queryKey: ['exams-list'] });
-                            alert('Exam deleted successfully.');
+                            toast.success('Exam deleted successfully.');
                           } catch (delErr: any) {
-                            alert(`Failed to delete exam: ${delErr.response?.data?.message || delErr.message}`);
+                            toast.error(`Failed to delete exam: ${delErr.response?.data?.message || delErr.message}`);
                           }
                         }
                       }}
@@ -845,7 +846,7 @@ export const ExamsListPage: React.FC = () => {
             <button
               onClick={async () => {
                 if (!examName || !formClassId) {
-                  alert('Please enter Exam Title and select Classroom Cohort.');
+                  toast.error('Please enter Exam Title and select Classroom Cohort.');
                   return;
                 }
                 try {
@@ -859,9 +860,9 @@ export const ExamsListPage: React.FC = () => {
                   queryClient.invalidateQueries({ queryKey: ['exams-list'] });
                   setIsCreateModalOpen(false);
                   setExamName('');
-                  alert('Examination roster scheduled successfully!');
+                  toast.success('Examination roster scheduled successfully!');
                 } catch (createErr: any) {
-                  alert(`Failed to create exam: ${createErr.response?.data?.message || createErr.message}`);
+                  toast.error(`Failed to create exam: ${createErr.response?.data?.message || createErr.message}`);
                 }
               }}
               className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"

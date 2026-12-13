@@ -5,6 +5,7 @@ import { feesApi, academicApi } from '../../api/endpoints';
 import { Download, ArrowLeft } from 'lucide-react';
 import { Skeleton } from '../../components/common/Skeleton';
 
+import { toast } from '../../utils/feedback';
 export const FeeDefaultersPage: React.FC = () => {
   const [selectedClassId, setSelectedClassId] = useState('');
   const [isExporting, setIsExporting] = useState(false);
@@ -24,7 +25,7 @@ export const FeeDefaultersPage: React.FC = () => {
       setIsExporting(true);
       await feesApi.exportDefaultersCsv(selectedClassId || undefined);
     } catch  {
-      alert('Failed to export fee defaulters CSV');
+      toast.error('Failed to export fee defaulters CSV');
     } finally {
       setIsExporting(false);
     }

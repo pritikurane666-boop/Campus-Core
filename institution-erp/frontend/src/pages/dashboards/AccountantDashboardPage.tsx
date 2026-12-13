@@ -8,6 +8,7 @@ import { Skeleton, SkeletonStatCard, SkeletonChart, SkeletonTable } from '../../
 import { IndianRupee, AlertCircle, Download, CreditCard } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { toast } from '../../utils/feedback';
 export const AccountantDashboardPage: React.FC = () => {
   const { data, isLoading, error } = useQuery({
     queryKey: ['accountant-dashboard'],
@@ -84,7 +85,7 @@ export const AccountantDashboardPage: React.FC = () => {
     try {
       await feesApi.downloadReceipt(paymentId, receiptNo || 'Receipt');
     } catch  {
-      alert('Failed to download PDF receipt. Please check server logs.');
+      toast.error('Failed to download PDF receipt. Please check server logs.');
     }
   };
 

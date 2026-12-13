@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { examsApi, academicApi, dashboardApi } from '../../api/endpoints';
 import { useAuth } from '../../store/authContext';
+import { toast } from '../../utils/feedback';
 import {
   Save,
   ArrowLeft,
@@ -157,7 +158,7 @@ export const MarksEntryPage: React.FC = () => {
     },
     onError: (err: any) => {
       const msg = err.response?.data?.message || err.response?.data?.detail || err.message;
-      alert(`Failed to save marks: ${msg}`);
+      toast.error(`Failed to save marks: ${msg}`);
     },
   });
 
@@ -190,11 +191,11 @@ export const MarksEntryPage: React.FC = () => {
 
   const handleSave = () => {
     if (!activeExamSubject) {
-      alert('Exam subject definition missing.');
+      toast.error('Exam subject definition missing.');
       return;
     }
     if (!canEditMarks) {
-      alert('You are not permitted to submit marks.');
+      toast.error('You are not permitted to submit marks.');
       return;
     }
 

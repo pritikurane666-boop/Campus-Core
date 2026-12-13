@@ -19,6 +19,7 @@ import { useAuth } from '../../store/authContext';
 import { Skeleton } from '../../components/common/Skeleton';
 import { getErrorMessage } from '../../utils/errorMessage';
 
+import { toast } from '../../utils/feedback';
 export const MarkAttendancePage: React.FC = () => {
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
@@ -114,7 +115,7 @@ export const MarkAttendancePage: React.FC = () => {
       setTimeout(() => setSuccessMessage(null), 5000);
     },
     onError: (err: any) => {
-      alert(`Failed to save attendance: ${getErrorMessage(err)}`);
+      toast.error(`Failed to save attendance: ${getErrorMessage(err)}`);
     },
   });
 

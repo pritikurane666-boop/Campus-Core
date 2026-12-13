@@ -9,6 +9,7 @@ import { CheckCircle2, XCircle, Clock, FileText, Search, Filter, Eye, Check, X, 
 import { Link, useNavigate } from 'react-router-dom';
 import { getErrorMessage } from '../../utils/errorMessage';
 
+import { toast } from '../../utils/feedback';
 export const AdmissionsQueuePage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -28,7 +29,7 @@ export const AdmissionsQueuePage: React.FC = () => {
       setDownloadingDocId(docId);
       await admissionsApi.downloadDocument(docId, fileName);
     } catch  {
-      alert('Failed to download document.');
+      toast.error('Failed to download document.');
     } finally {
       setDownloadingDocId(null);
     }
@@ -38,7 +39,7 @@ export const AdmissionsQueuePage: React.FC = () => {
     try {
       await admissionsApi.viewDocument(docId);
     } catch  {
-      alert('Failed to open document preview.');
+      toast.error('Failed to open document preview.');
     }
   };
 
@@ -47,7 +48,7 @@ export const AdmissionsQueuePage: React.FC = () => {
       setIsExporting(true);
       await admissionsApi.exportCsv(statusFilter || undefined);
     } catch  {
-      alert('Failed to export admissions CSV');
+      toast.error('Failed to export admissions CSV');
     } finally {
       setIsExporting(false);
     }
@@ -110,7 +111,7 @@ export const AdmissionsQueuePage: React.FC = () => {
     },
 
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -127,7 +128,7 @@ export const AdmissionsQueuePage: React.FC = () => {
       setTimeout(() => setActionSuccess(null), 5000);
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 

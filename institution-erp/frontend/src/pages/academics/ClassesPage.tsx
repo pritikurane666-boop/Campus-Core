@@ -27,6 +27,9 @@ import {
 
 import { useAuth } from '../../store/authContext';
 
+import { toast, confirmDialog } from '../../utils/feedback';
+import { plural, sortClasses } from '../../utils/format';
+
 export const ClassesPage: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -48,7 +51,7 @@ export const ClassesPage: React.FC = () => {
   // Add / edit class form states (editingClassId === null means "create")
   const [editingClassId, setEditingClassId] = useState<string | null>(null);
   const [className, setClassName] = useState('');
-  const [classSection, setClassSection] = useState('A');
+  const [classSection, setClassSection] = useState('');
   const [classCapacity, setClassCapacity] = useState(40);
   const [academicYearId, setAcademicYearId] = useState('');
   const [classDepartmentId, setClassDepartmentId] = useState('');
@@ -151,7 +154,7 @@ export const ClassesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['class-subjects'] });
       queryClient.invalidateQueries({ queryKey: ['teachers-list'] });
       setIsAllotModalOpen(false);
-      alert(res?.message || 'Class teacher allotted successfully!');
+      toast.success(res?.message || 'Class teacher allotted successfully!');
       if (selectedClass && allotTargetClass && selectedClass.id === allotTargetClass.id) {
         const t = teachers?.find((tc) => tc.id === allotTeacherId);
         setSelectedClass((prev) =>
@@ -169,7 +172,7 @@ export const ClassesPage: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      alert(`Assignment failed: ${err.response?.data?.message || err.message}`);
+      toast.error(`Assignment failed: ${err.response?.data?.message || err.message}`);
     },
   });
 
@@ -180,7 +183,7 @@ export const ClassesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['class-subjects'] });
       queryClient.invalidateQueries({ queryKey: ['teachers-list'] });
       setIsAllotModalOpen(false);
-      alert(res?.message || 'Class teacher unassigned successfully.');
+      toast.success(res?.message || 'Class teacher unassigned successfully.');
       if (selectedClass && allotTargetClass && selectedClass.id === allotTargetClass.id) {
         setSelectedClass((prev) =>
           prev
@@ -197,7 +200,7 @@ export const ClassesPage: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      alert(`Failed to unassign: ${err.response?.data?.message || err.message}`);
+      toast.error(`Failed to unassign: ${err.response?.data?.message || err.message}`);
     },
   });
 
@@ -218,7 +221,7 @@ export const ClassesPage: React.FC = () => {
   const openAddClass = (departmentId?: string) => {
     setEditingClassId(null);
     setClassName('');
-    setClassSection('A');
+    setClassSection('');
     setClassCapacity(40);
     if (years && years.length > 0) setAcademicYearId((years.find((y) => y.isActive) ?? years[0]).id);
     setClassDepartmentId(departmentId ?? '');
@@ -242,12 +245,12 @@ export const ClassesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
       queryClient.invalidateQueries({ queryKey: ['departments'] });
       setIsAddClassModalOpen(false);
-      alert(editingClassId ? 'Class updated successfully!' : 'Class created successfully!');
+      toast.success(editingClassId ? 'Class updated successfully!' : 'Class created successfully!');
       setEditingClassId(null);
       setClassName('');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -264,10 +267,10 @@ export const ClassesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['departments'] });
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
       setDeptForm(null);
-      alert(form.id ? 'Department updated.' : 'Department created.');
+      toast.success(form.id ? 'Department updated.' : 'Department created.');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -275,21 +278,23 @@ export const ClassesPage: React.FC = () => {
     mutationFn: (id: string) => academicApi.deleteDepartment(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['departments'] });
-      alert('Department deleted.');
+      toast.success('Department deleted.');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
   const handleDeleteDepartment = (dept: Department, classCount: number) => {
     if (classCount > 0) {
-      alert(`"${dept.name}" still has ${classCount} class${classCount === 1 ? '' : 'es'}. Move or delete them first.`);
+      toast.error(`"${dept.name}" still has ${classCount} class${classCount === 1 ? '' : 'es'}. Move or delete them first.`);
       return;
     }
-    if (window.confirm(`Delete the department "${dept.name}"?`)) {
-      deleteDepartmentMutation.mutate(dept.id);
-    }
+    void confirmDialog({
+      title: `Delete the department "${dept.name}"?`,
+      confirmLabel: 'Delete department',
+      tone: 'danger',
+    }).then((ok) => ok && deleteDepartmentMutation.mutate(dept.id));
   };
 
   const createSubjectMutation = useMutation({
@@ -301,10 +306,10 @@ export const ClassesPage: React.FC = () => {
       setNewSubCode('');
       setNewSubDesc('');
       setNewSubTeacherIds([]);
-      alert('New subject added to curriculum catalog!');
+      toast.success('New subject added to curriculum catalog!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -318,10 +323,10 @@ export const ClassesPage: React.FC = () => {
       setAssignSubjectId('');
       setAssignTeacherId('');
       setIsAssignClassTeacher(false);
-      alert(res?.message || 'Subject assigned to class curriculum successfully!');
+      toast.success(res?.message || 'Subject assigned to class curriculum successfully!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -336,10 +341,10 @@ export const ClassesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
       queryClient.invalidateQueries({ queryKey: ['teachers-list'] });
       setAllotFacultyModal(null);
-      alert(res?.message || 'Faculty assigned to subject successfully!');
+      toast.success(res?.message || 'Faculty assigned to subject successfully!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -351,10 +356,10 @@ export const ClassesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
       queryClient.invalidateQueries({ queryKey: ['teachers-list'] });
       setAllotFacultyModal(null);
-      alert(res?.message || 'Faculty removed from subject.');
+      toast.success(res?.message || 'Faculty removed from subject.');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -364,10 +369,10 @@ export const ClassesPage: React.FC = () => {
     onSuccess: () => {
       refetchClassSubjects();
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
-      alert('Subject successfully removed from class curriculum.');
+      toast.success('Subject successfully removed from class curriculum.');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
@@ -377,32 +382,33 @@ export const ClassesPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
       queryClient.invalidateQueries({ queryKey: ['departments'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
-      alert('Class deleted successfully!');
+      toast.success('Class deleted successfully!');
     },
     onError: (err: any) => {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err));
     },
   });
 
-  const handleDeleteClass = (id: string, name: string) => {
-    if (
-      window.confirm(
-        `Are you sure you want to delete "${name}"?\n\nThis will remove the class cohort from the institutional registry.`
-      )
-    ) {
-      deleteClassMutation.mutate(id);
-    }
+  const handleDeleteClass = async (id: string, name: string) => {
+    const ok = await confirmDialog({
+      title: `Delete "${name}"?`,
+      message: 'The class will be removed. This cannot be undone.',
+      confirmLabel: 'Delete class',
+      tone: 'danger',
+    });
+    if (ok) deleteClassMutation.mutate(id);
   };
 
-  const handleRemoveSubject = (subjectId: string, subjectName: string) => {
+  const handleRemoveSubject = async (subjectId: string, subjectName: string) => {
     if (!selectedClass) return;
-    if (
-      window.confirm(
-        `Are you sure you want to remove "${subjectName}" from ${selectedClass.fullName}?\n\nThis will unassign the subject from this classroom syllabus.`
-      )
-    ) {
-      removeSubjectMutation.mutate({ classId: selectedClass.id, subjectId });
-    }
+    const classId = selectedClass.id;
+    const ok = await confirmDialog({
+      title: `Remove "${subjectName}" from ${selectedClass.fullName}?`,
+      message: 'The subject will no longer be taught in this class.',
+      confirmLabel: 'Remove subject',
+      tone: 'danger',
+    });
+    if (ok) removeSubjectMutation.mutate({ classId, subjectId });
   };
 
   const filteredStudents = classStudents?.filter((st) => {
@@ -420,7 +426,7 @@ export const ClassesPage: React.FC = () => {
   const departmentList = departments ?? [];
   const classesByDepartment = new Map<string, ClassRoom[]>();
   const unassignedClasses: ClassRoom[] = [];
-  for (const cls of classes ?? []) {
+  for (const cls of sortClasses(classes)) {
     if (cls.departmentId && departmentList.some((d) => d.id === cls.departmentId)) {
       const list = classesByDepartment.get(cls.departmentId) ?? [];
       list.push(cls);
@@ -455,7 +461,7 @@ export const ClassesPage: React.FC = () => {
                 <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition">
                   {cls.fullName}
                 </h3>
-                <p className="text-xs text-slate-500">{cls.academicYearName || '2026-2027 Session'}</p>
+                <p className="text-xs text-slate-500">{cls.academicYearName}</p>
               </div>
             </div>
             <span className="rounded-full bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
@@ -513,11 +519,11 @@ export const ClassesPage: React.FC = () => {
             <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
               <div>
                 <span className="text-[11px] font-medium text-slate-400">Enrolled Cohort</span>
-                <p className="font-bold text-slate-900 text-sm">{cls.studentCount} Students</p>
+                <p className="font-bold text-slate-900 text-sm">{plural(cls.studentCount, 'Student')}</p>
               </div>
               <div className="text-center">
                 <span className="text-[11px] font-medium text-slate-400">Syllabus</span>
-                <p className="font-bold text-slate-700 text-sm">{cls.subjectCount ?? 0} Subjects</p>
+                <p className="font-bold text-slate-700 text-sm">{plural(cls.subjectCount ?? 0, 'Subject')}</p>
               </div>
               <div className="text-right">
                 <span className="text-[11px] font-medium text-slate-400">Class Capacity</span>
@@ -572,6 +578,7 @@ export const ClassesPage: React.FC = () => {
             <button
               type="button"
               title="Edit Class"
+              aria-label={`Edit ${cls.fullName}`}
               onClick={(e) => {
                 e.stopPropagation();
                 openEditClass(cls);
@@ -585,6 +592,7 @@ export const ClassesPage: React.FC = () => {
             <button
               type="button"
               title="Delete Class"
+              aria-label={`Delete ${cls.fullName}`}
               onClick={(e) => {
                 e.stopPropagation();
                 handleDeleteClass(cls.id, cls.fullName);
@@ -789,7 +797,7 @@ export const ClassesPage: React.FC = () => {
                 type="text"
                 value={classSection}
                 onChange={(e) => setClassSection(e.target.value)}
-                placeholder="A, B, or C"
+                placeholder="e.g. A"
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
               />
             </div>
@@ -875,7 +883,13 @@ export const ClassesPage: React.FC = () => {
         size="md"
       >
         {deptForm && (
-          <div className="space-y-4">
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (deptForm.name.trim() && !saveDepartmentMutation.isPending) saveDepartmentMutation.mutate(deptForm);
+            }}
+          >
             <div>
               <label className="block text-xs font-semibold text-slate-700">Department Name *</label>
               <input
@@ -918,15 +932,14 @@ export const ClassesPage: React.FC = () => {
                 Cancel
               </button>
               <button
-                type="button"
+                type="submit"
                 disabled={!deptForm.name.trim() || saveDepartmentMutation.isPending}
-                onClick={() => saveDepartmentMutation.mutate(deptForm)}
                 className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 {deptForm.id ? 'Save Changes' : 'Add Department'}
               </button>
             </div>
-          </div>
+          </form>
         )}
       </Modal>
 
@@ -1567,10 +1580,14 @@ export const ClassesPage: React.FC = () => {
                 <button
                   type="button"
                   disabled={removeClassTeacherMutation.isPending}
-                  onClick={() => {
-                    if (window.confirm(`Unassign ${allotTargetClass.classTeacherName} as Class Teacher for ${allotTargetClass.fullName}?`)) {
-                      removeClassTeacherMutation.mutate(allotTargetClass.id);
-                    }
+                  onClick={async () => {
+                    const ok = await confirmDialog({
+                      title: `Remove ${allotTargetClass.classTeacherName} as class teacher?`,
+                      message: `${allotTargetClass.fullName} will have no class teacher until you choose a new one.`,
+                      confirmLabel: 'Remove',
+                      tone: 'danger',
+                    });
+                    if (ok) removeClassTeacherMutation.mutate(allotTargetClass.id);
                   }}
                   className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
                 >
@@ -1709,17 +1726,14 @@ export const ClassesPage: React.FC = () => {
                 <button
                   type="button"
                   disabled={removeSubjectTeacherMutation.isPending}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Remove assigned faculty from ${allotFacultyModal.subject.name}?`
-                      )
-                    ) {
-                      removeSubjectTeacherMutation.mutate({
-                        classId: allotFacultyModal.classRoom.id,
-                        subjectId: allotFacultyModal.subject.id,
-                      });
-                    }
+                  onClick={async () => {
+                    const target = { classId: allotFacultyModal.classRoom.id, subjectId: allotFacultyModal.subject.id };
+                    const ok = await confirmDialog({
+                      title: `Remove the teacher from ${allotFacultyModal.subject.name}?`,
+                      confirmLabel: 'Remove',
+                      tone: 'danger',
+                    });
+                    if (ok) removeSubjectTeacherMutation.mutate(target);
                   }}
                   className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
                 >
