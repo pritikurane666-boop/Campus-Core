@@ -589,16 +589,22 @@ public class StudentsController : ControllerBase
         var student = await _db.Students.Include(s => s.User).FirstOrDefaultAsync(s => s.Id == id);
         if (student == null) return NotFound();
 
+        string? originalEmail = student.User?.Email;
         student.IsDeleted = true;
         if (student.User != null)
         {
             student.User.IsActive = false;
             student.User.IsDeleted = true;
+            // Free the email so the same student can be enrolled again (users.email is unique).
+            student.User.Email = DeletedAccount.EmailFor(student.User.Id);
+            var refreshTokens = await _db.RefreshTokens.Where(rt => rt.UserId == student.UserId && !rt.IsRevoked).ToListAsync();
+            foreach (var rt in refreshTokens) rt.IsRevoked = true;
         }
 
         await _db.SaveChangesAsync();
-        await _auditLogService.LogAsync("DeleteStudent", "Student", id.ToString());
+        await _auditLogService.LogAsync("DeleteStudent", "Student", id.ToString(), new { Email = originalEmail }, null);
         DashboardCache.Invalidate(HttpContext);
+        if (student.User != null) UserAccess.Evict(HttpContext, student.UserId);
 
         return Ok(new { message = "Student successfully deleted." });
     }
