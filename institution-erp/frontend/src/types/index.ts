@@ -115,6 +115,8 @@ export interface ClassRoom {
   capacity: number;
   academicYearId: string;
   academicYearName: string;
+  departmentId?: string | null;
+  departmentName?: string | null;
   studentCount: number;
   classTeacherId?: string;
   classTeacherName?: string;
@@ -123,6 +125,28 @@ export interface ClassRoom {
   classTeacherPhone?: string;
   subjectCount?: number;
   isAttendanceMarkedToday?: boolean;
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  code?: string | null;
+  description?: string | null;
+  classCount: number;
+}
+
+export interface DepartmentInput {
+  name: string;
+  code?: string | null;
+  description?: string | null;
+}
+
+export interface ClassRoomInput {
+  name: string;
+  section: string;
+  capacity: number;
+  academicYearId: string;
+  departmentId?: string | null;
 }
 
 export interface Subject {

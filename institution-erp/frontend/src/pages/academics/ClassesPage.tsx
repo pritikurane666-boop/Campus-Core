@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { academicApi, teachersApi } from '../../api/endpoints';
-import { ClassRoom, Subject } from '../../types';
+import { ClassRoom, ClassRoomInput, Department, Subject } from '../../types';
 import Modal from '../../components/ui/Modal';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { Skeleton } from '../../components/common/Skeleton';
@@ -20,6 +20,9 @@ import {
   UserCheck,
   Award,
   AlertCircle,
+  Pencil,
+  Building2,
+  FolderOpen,
 } from 'lucide-react';
 
 import { useAuth } from '../../store/authContext';
@@ -42,11 +45,16 @@ export const ClassesPage: React.FC = () => {
   const [allotTargetClass, setAllotTargetClass] = useState<ClassRoom | null>(null);
   const [allotTeacherId, setAllotTeacherId] = useState('');
 
-  // Add class form states
+  // Add / edit class form states (editingClassId === null means "create")
+  const [editingClassId, setEditingClassId] = useState<string | null>(null);
   const [className, setClassName] = useState('');
   const [classSection, setClassSection] = useState('A');
   const [classCapacity, setClassCapacity] = useState(40);
   const [academicYearId, setAcademicYearId] = useState('');
+  const [classDepartmentId, setClassDepartmentId] = useState('');
+
+  // Add / edit department form (null = closed; id undefined = create)
+  const [deptForm, setDeptForm] = useState<{ id?: string; name: string; code: string; description: string } | null>(null);
 
   // Assign subject state
   const [assignSubjectId, setAssignSubjectId] = useState('');
@@ -77,6 +85,11 @@ export const ClassesPage: React.FC = () => {
   const { data: years } = useQuery({
     queryKey: ['academic-years'],
     queryFn: academicApi.getYears,
+  });
+
+  const { data: departments, isLoading: isDepartmentsLoading } = useQuery({
+    queryKey: ['departments'],
+    queryFn: academicApi.getDepartments,
   });
 
   React.useEffect(() => {
@@ -202,18 +215,82 @@ export const ClassesPage: React.FC = () => {
     enabled: !!selectedClass,
   });
 
-  const createClassMutation = useMutation({
-    mutationFn: (data: any) => academicApi.createClass(data),
+  const openAddClass = (departmentId?: string) => {
+    setEditingClassId(null);
+    setClassName('');
+    setClassSection('A');
+    setClassCapacity(40);
+    if (years && years.length > 0) setAcademicYearId((years.find((y) => y.isActive) ?? years[0]).id);
+    setClassDepartmentId(departmentId ?? '');
+    setIsAddClassModalOpen(true);
+  };
+
+  const openEditClass = (cls: ClassRoom) => {
+    setEditingClassId(cls.id);
+    setClassName(cls.name);
+    setClassSection(cls.section);
+    setClassCapacity(cls.capacity);
+    setAcademicYearId(cls.academicYearId);
+    setClassDepartmentId(cls.departmentId ?? '');
+    setIsAddClassModalOpen(true);
+  };
+
+  const saveClassMutation = useMutation({
+    mutationFn: (data: ClassRoomInput) =>
+      editingClassId ? academicApi.updateClass(editingClassId, data) : academicApi.createClass(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
+      queryClient.invalidateQueries({ queryKey: ['departments'] });
       setIsAddClassModalOpen(false);
+      alert(editingClassId ? 'Class updated successfully!' : 'Class created successfully!');
+      setEditingClassId(null);
       setClassName('');
-      alert('Class created successfully!');
     },
     onError: (err: any) => {
       alert(getErrorMessage(err));
     },
   });
+
+  const saveDepartmentMutation = useMutation({
+    mutationFn: (form: { id?: string; name: string; code: string; description: string }) => {
+      const body = {
+        name: form.name.trim(),
+        code: form.code.trim() || null,
+        description: form.description.trim() || null,
+      };
+      return form.id ? academicApi.updateDepartment(form.id, body) : academicApi.createDepartment(body);
+    },
+    onSuccess: (_res, form) => {
+      queryClient.invalidateQueries({ queryKey: ['departments'] });
+      queryClient.invalidateQueries({ queryKey: ['classes-list'] });
+      setDeptForm(null);
+      alert(form.id ? 'Department updated.' : 'Department created.');
+    },
+    onError: (err: any) => {
+      alert(getErrorMessage(err));
+    },
+  });
+
+  const deleteDepartmentMutation = useMutation({
+    mutationFn: (id: string) => academicApi.deleteDepartment(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['departments'] });
+      alert('Department deleted.');
+    },
+    onError: (err: any) => {
+      alert(getErrorMessage(err));
+    },
+  });
+
+  const handleDeleteDepartment = (dept: Department, classCount: number) => {
+    if (classCount > 0) {
+      alert(`"${dept.name}" still has ${classCount} class${classCount === 1 ? '' : 'es'}. Move or delete them first.`);
+      return;
+    }
+    if (window.confirm(`Delete the department "${dept.name}"?`)) {
+      deleteDepartmentMutation.mutate(dept.id);
+    }
+  };
 
   const createSubjectMutation = useMutation({
     mutationFn: (data: any) => academicApi.createSubject(data),
@@ -298,6 +375,7 @@ export const ClassesPage: React.FC = () => {
     mutationFn: (id: string) => academicApi.deleteClass(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['classes-list'] });
+      queryClient.invalidateQueries({ queryKey: ['departments'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
       alert('Class deleted successfully!');
     },
@@ -338,6 +416,189 @@ export const ClassesPage: React.FC = () => {
     );
   });
 
+  // Group classes by department. Teachers and students only see departments that hold their classes.
+  const departmentList = departments ?? [];
+  const classesByDepartment = new Map<string, ClassRoom[]>();
+  const unassignedClasses: ClassRoom[] = [];
+  for (const cls of classes ?? []) {
+    if (cls.departmentId && departmentList.some((d) => d.id === cls.departmentId)) {
+      const list = classesByDepartment.get(cls.departmentId) ?? [];
+      list.push(cls);
+      classesByDepartment.set(cls.departmentId, list);
+    } else {
+      unassignedClasses.push(cls);
+    }
+  }
+  const visibleDepartments = isAdmin
+    ? departmentList
+    : departmentList.filter((d) => (classesByDepartment.get(d.id)?.length ?? 0) > 0);
+  const hasSections = visibleDepartments.length > 0;
+
+  const renderClassCard = (cls: ClassRoom) => {
+    const pct = cls.capacity > 0 ? Math.min(100, Math.round((cls.studentCount / cls.capacity) * 100)) : 0;
+    return (
+      <div
+        key={cls.id}
+        onClick={() => {
+          setSelectedClass(cls);
+          setActiveModalTab('subjects');
+        }}
+        className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 ease-out hover:border-indigo-400 cursor-pointer"
+      >
+        <div>
+          <div className="flex items-start justify-between">
+            <div className="flex items-center space-x-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white transition">
+                <School className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition">
+                  {cls.fullName}
+                </h3>
+                <p className="text-xs text-slate-500">{cls.academicYearName || '2026-2027 Session'}</p>
+              </div>
+            </div>
+            <span className="rounded-full bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
+              Sec {cls.section}
+            </span>
+          </div>
+
+          {/* Dynamic Class Teacher Allotment Badge */}
+          <div className={`mt-3.5 flex items-center justify-between rounded-xl p-2.5 text-xs transition border ${cls.classTeacherName
+              ? 'bg-gradient-to-r from-indigo-50/90 to-purple-50/50 border-indigo-150'
+              : 'bg-amber-50/80 border-amber-200/70'
+            }`}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-bold text-xs ${cls.classTeacherName
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-amber-200 text-amber-800'
+                }`}>
+                {cls.classTeacherName ? cls.classTeacherName.charAt(0).toUpperCase() : <UserCheck className="h-4 w-4" />}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Class Teacher
+                  </span>
+                  {cls.classTeacherName && (
+                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[9px] font-mono font-bold text-indigo-700">
+                      {cls.classTeacherEmployeeCode || 'FACULTY'}
+                    </span>
+                  )}
+                </div>
+                <p className="font-bold text-slate-900 truncate text-xs leading-tight">
+                  {cls.classTeacherName || <span className="text-amber-700 font-semibold italic">Not Allotted</span>}
+                </p>
+              </div>
+            </div>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openAllotModal(cls);
+                }}
+                className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold border transition shadow-2xs ${cls.classTeacherName
+                    ? 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-300'
+                    : 'bg-amber-500 text-white border-amber-500 hover:bg-amber-600'
+                  }`}
+              >
+                {cls.classTeacherName ? 'Change' : '+ Allot'}
+              </button>
+            )}
+          </div>
+
+          <div className="mt-3.5 rounded-xl bg-slate-50 p-3.5 text-xs">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
+              <div>
+                <span className="text-[11px] font-medium text-slate-400">Enrolled Cohort</span>
+                <p className="font-bold text-slate-900 text-sm">{cls.studentCount} Students</p>
+              </div>
+              <div className="text-center">
+                <span className="text-[11px] font-medium text-slate-400">Syllabus</span>
+                <p className="font-bold text-slate-700 text-sm">{cls.subjectCount ?? 0} Subjects</p>
+              </div>
+              <div className="text-right">
+                <span className="text-[11px] font-medium text-slate-400">Class Capacity</span>
+                <p className="font-bold text-slate-700 text-sm">{cls.capacity} Seats</p>
+              </div>
+            </div>
+
+            <div className="mt-2.5">
+              <div className="flex items-center justify-between text-[11px] font-medium mb-1">
+                <span className="text-slate-500">Occupancy Rate</span>
+                <span className={`font-bold ${pct >= 90 ? 'text-rose-600' : pct >= 70 ? 'text-amber-600' : 'text-indigo-600'}`}>
+                  {pct}%
+                </span>
+              </div>
+              <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-indigo-600'
+                    }`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 border-t border-slate-100 pt-3 flex gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedClass(cls);
+              setActiveModalTab('subjects');
+            }}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-50 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-indigo-600" />
+            <span>Curriculum</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedClass(cls);
+              setActiveModalTab('students');
+            }}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-50 py-2 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition"
+          >
+            <Users className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Students ({cls.studentCount})</span>
+          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              title="Edit Class"
+              onClick={(e) => {
+                e.stopPropagation();
+                openEditClass(cls);
+              }}
+              className="inline-flex items-center justify-center rounded-lg bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 transition"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {isAdmin && (
+            <button
+              type="button"
+              title="Delete Class"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDeleteClass(cls.id, cls.fullName);
+              }}
+              className="inline-flex items-center justify-center rounded-lg bg-slate-50 px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Banner */}
@@ -353,7 +614,14 @@ export const ClassesPage: React.FC = () => {
           </p>
         </div>
         {isAdmin && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setDeptForm({ name: '', code: '', description: '' })}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition"
+            >
+              <Building2 className="h-4 w-4 text-indigo-600" />
+              Add Department
+            </button>
             <button
               onClick={() => setIsAddSubjectModalOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition"
@@ -362,7 +630,7 @@ export const ClassesPage: React.FC = () => {
               New Subject
             </button>
             <button
-              onClick={() => setIsAddClassModalOpen(true)}
+              onClick={() => openAddClass()}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition"
             >
               <Plus className="h-4 w-4" />
@@ -372,10 +640,10 @@ export const ClassesPage: React.FC = () => {
         )}
       </div>
 
-      {/* Grid of Classes */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {isLoading ? (
-          Array.from({ length: 6 }).map((_, i) => (
+      {/* Departments, each with its classes; classes without a department under "Unassigned" */}
+      {isLoading || isDepartmentsLoading ? (
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 animate-fade-in">
               <div className="flex items-start justify-between">
                 <div className="flex items-center space-x-3">
@@ -399,169 +667,108 @@ export const ClassesPage: React.FC = () => {
                 <Skeleton className="h-7 w-20 rounded-lg" />
               </div>
             </div>
-          ))
-        ) : classes && classes.length > 0 ? (
-          classes.map((cls) => {
-            const pct = cls.capacity > 0 ? Math.min(100, Math.round((cls.studentCount / cls.capacity) * 100)) : 0;
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {visibleDepartments.map((dept) => {
+            const deptClasses = classesByDepartment.get(dept.id) ?? [];
             return (
-              <div
-                key={cls.id}
-                onClick={() => {
-                  setSelectedClass(cls);
-                  setActiveModalTab('subjects');
-                }}
-                className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 ease-out hover:border-indigo-400 cursor-pointer"
-              >
-                <div>
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center space-x-3">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white transition">
-                        <School className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition">
-                          {cls.fullName}
-                        </h3>
-                        <p className="text-xs text-slate-500">{cls.academicYearName || '2026-2027 Session'}</p>
-                      </div>
+              <section key={dept.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+                <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
+                      <Building2 className="h-5 w-5" />
                     </div>
-                    <span className="rounded-full bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
-                      Sec {cls.section}
-                    </span>
-                  </div>
-
-                  {/* Dynamic Class Teacher Allotment Badge */}
-                  <div className={`mt-3.5 flex items-center justify-between rounded-xl p-2.5 text-xs transition border ${cls.classTeacherName
-                      ? 'bg-gradient-to-r from-indigo-50/90 to-purple-50/50 border-indigo-150'
-                      : 'bg-amber-50/80 border-amber-200/70'
-                    }`}>
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-bold text-xs ${cls.classTeacherName
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'bg-amber-200 text-amber-800'
-                        }`}>
-                        {cls.classTeacherName ? cls.classTeacherName.charAt(0).toUpperCase() : <UserCheck className="h-4 w-4" />}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                            Class Teacher
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-bold text-slate-900 break-words">{dept.name}</h2>
+                        {dept.code && (
+                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-700">
+                            {dept.code}
                           </span>
-                          {cls.classTeacherName && (
-                            <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[9px] font-mono font-bold text-indigo-700">
-                              {cls.classTeacherEmployeeCode || 'FACULTY'}
-                            </span>
-                          )}
-                        </div>
-                        <p className="font-bold text-slate-900 truncate text-xs leading-tight">
-                          {cls.classTeacherName || <span className="text-amber-700 font-semibold italic">Not Allotted</span>}
-                        </p>
+                        )}
                       </div>
+                      <p className="text-xs text-slate-500 break-words">
+                        {deptClasses.length} class{deptClasses.length === 1 ? '' : 'es'}
+                        {dept.description ? ` · ${dept.description}` : ''}
+                      </p>
                     </div>
-
-                    {isAdmin && (
+                  </div>
+                  {isAdmin && (
+                    <div className="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openAllotModal(cls);
-                        }}
-                        className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold border transition shadow-2xs ${cls.classTeacherName
-                            ? 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50 hover:border-indigo-300'
-                            : 'bg-amber-500 text-white border-amber-500 hover:bg-amber-600'
-                          }`}
+                        onClick={() => openAddClass(dept.id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition"
                       >
-                        {cls.classTeacherName ? 'Change' : '+ Allot'}
+                        <Plus className="h-3.5 w-3.5" />
+                        Add Class
                       </button>
-                    )}
-                  </div>
-
-                  <div className="mt-3.5 rounded-xl bg-slate-50 p-3.5 text-xs">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-                      <div>
-                        <span className="text-[11px] font-medium text-slate-400">Enrolled Cohort</span>
-                        <p className="font-bold text-slate-900 text-sm">{cls.studentCount} Students</p>
-                      </div>
-                      <div className="text-center">
-                        <span className="text-[11px] font-medium text-slate-400">Syllabus</span>
-                        <p className="font-bold text-slate-700 text-sm">{cls.subjectCount ?? 0} Subjects</p>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-[11px] font-medium text-slate-400">Class Capacity</span>
-                        <p className="font-bold text-slate-700 text-sm">{cls.capacity} Seats</p>
-                      </div>
+                      <button
+                        type="button"
+                        title="Edit Department"
+                        aria-label={`Edit ${dept.name}`}
+                        onClick={() =>
+                          setDeptForm({ id: dept.id, name: dept.name, code: dept.code ?? '', description: dept.description ?? '' })
+                        }
+                        className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50 hover:text-indigo-700 transition"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Delete Department"
+                        aria-label={`Delete ${dept.name}`}
+                        onClick={() => handleDeleteDepartment(dept, deptClasses.length)}
+                        className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white p-2 text-rose-600 hover:bg-rose-50 transition"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-
-                    <div className="mt-2.5">
-                      <div className="flex items-center justify-between text-[11px] font-medium mb-1">
-                        <span className="text-slate-500">Occupancy Rate</span>
-                        <span className={`font-bold ${pct >= 90 ? 'text-rose-600' : pct >= 70 ? 'text-amber-600' : 'text-indigo-600'}`}>
-                          {pct}%
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-indigo-600'
-                            }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 border-t border-slate-100 pt-3 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedClass(cls);
-                      setActiveModalTab('subjects');
-                    }}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-50 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition"
-                  >
-                    <BookOpen className="h-3.5 w-3.5 text-indigo-600" />
-                    <span>Curriculum</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedClass(cls);
-                      setActiveModalTab('students');
-                    }}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-50 py-2 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition"
-                  >
-                    <Users className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>Students ({cls.studentCount})</span>
-                  </button>
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      title="Delete Class"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteClass(cls.id, cls.fullName);
-                      }}
-                      className="inline-flex items-center justify-center rounded-lg bg-slate-50 px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
                   )}
                 </div>
-              </div>
+                {deptClasses.length > 0 ? (
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">{deptClasses.map(renderClassCard)}</div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-white py-8 text-center text-sm text-slate-400">
+                    No classes in this department yet.
+                  </div>
+                )}
+              </section>
             );
-          })
-        ) : (
-          <div className="col-span-full py-12 text-center text-slate-400">No classes found.</div>
-        )}
-      </div>
+          })}
+
+          {(unassignedClasses.length > 0 || !hasSections) && (
+            <section className={hasSections ? 'rounded-2xl border border-dashed border-slate-300 p-4 sm:p-5' : ''}>
+              {hasSections && (
+                <div className="mb-4 flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-200 text-slate-600">
+                    <FolderOpen className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">Unassigned</h2>
+                    <p className="text-xs text-slate-500">
+                      {isAdmin ? 'Classes not in any department yet. Edit a class to move it into one.' : 'Classes not in any department.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+              {unassignedClasses.length > 0 ? (
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">{unassignedClasses.map(renderClassCard)}</div>
+              ) : (
+                <div className="py-12 text-center text-slate-400">No classes found.</div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
 
       {/* Add Class Modal */}
       <Modal
         isOpen={isAddClassModalOpen}
         onClose={() => setIsAddClassModalOpen(false)}
-        title="Create New Classroom Cohort"
+        title={editingClassId ? 'Edit Class' : 'Create New Classroom Cohort'}
       >
         <div className="space-y-4">
           <div>
@@ -615,6 +822,23 @@ export const ClassesPage: React.FC = () => {
             </select>
           </div>
 
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">Department</label>
+            <select
+              value={classDepartmentId}
+              onChange={(e) => setClassDepartmentId(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="">No department (Unassigned)</option>
+              {departmentList.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                  {d.code ? ` (${d.code})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
             <button
               type="button"
@@ -625,21 +849,85 @@ export const ClassesPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={!className || !classSection || !academicYearId || createClassMutation.isPending}
+              disabled={!className || !classSection || !academicYearId || saveClassMutation.isPending}
               onClick={() =>
-                createClassMutation.mutate({
+                saveClassMutation.mutate({
                   name: className,
                   section: classSection,
                   capacity: classCapacity,
                   academicYearId,
+                  departmentId: classDepartmentId || null,
                 })
               }
               className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
-              Create Classroom
+              {editingClassId ? 'Save Changes' : 'Create Classroom'}
             </button>
           </div>
         </div>
+      </Modal>
+
+      {/* Add / Edit Department Modal */}
+      <Modal
+        isOpen={!!deptForm}
+        onClose={() => setDeptForm(null)}
+        title={deptForm?.id ? 'Edit Department' : 'Add Department'}
+        size="md"
+      >
+        {deptForm && (
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Department Name *</label>
+              <input
+                type="text"
+                value={deptForm.name}
+                onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })}
+                placeholder="e.g. Computer Science"
+                maxLength={150}
+                className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Short Code</label>
+              <input
+                type="text"
+                value={deptForm.code}
+                onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value.toUpperCase() })}
+                placeholder="e.g. CSE"
+                maxLength={20}
+                className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs font-mono uppercase focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Description</label>
+              <textarea
+                value={deptForm.description}
+                onChange={(e) => setDeptForm({ ...deptForm, description: e.target.value })}
+                rows={2}
+                maxLength={1000}
+                placeholder="Optional"
+                className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <button
+                type="button"
+                onClick={() => setDeptForm(null)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!deptForm.name.trim() || saveDepartmentMutation.isPending}
+                onClick={() => saveDepartmentMutation.mutate(deptForm)}
+                className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {deptForm.id ? 'Save Changes' : 'Add Department'}
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Class Details Modal (Subjects + Students) */}
