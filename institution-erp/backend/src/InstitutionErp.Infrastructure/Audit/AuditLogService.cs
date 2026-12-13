@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using InstitutionErp.Application.Common.Interfaces;
@@ -36,10 +37,27 @@ public class AuditLogService : IAuditLogService
             using var scope = _serviceProvider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
+            var actorId = _currentUserService.UserId;
+            var actorEmail = _currentUserService.Email;
+
+            // Sign-in events (login, two-step codes, lockouts) happen before the request knows who is calling:
+            // the user the event is about is the one acting.
+            if (actorId == null && string.IsNullOrWhiteSpace(actorEmail)
+                && entityName == "User" && Guid.TryParse(entityId, out var subjectId))
+            {
+                var who = await db.Users.AsNoTracking().IgnoreQueryFilters()
+                    .Where(u => u.Id == subjectId).Select(u => new { u.Id, u.Email }).FirstOrDefaultAsync(cancellationToken);
+                if (who != null)
+                {
+                    actorId = who.Id;
+                    actorEmail = who.Email;
+                }
+            }
+
             var log = new AuditLog
             {
-                UserId = _currentUserService.UserId,
-                UserEmail = _currentUserService.Email ?? "Anonymous",
+                UserId = actorId,
+                UserEmail = actorEmail ?? "Anonymous",
                 Action = action,
                 EntityName = entityName,
                 EntityId = entityId,

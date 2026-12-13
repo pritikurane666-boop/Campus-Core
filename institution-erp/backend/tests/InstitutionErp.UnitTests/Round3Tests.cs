@@ -396,6 +396,8 @@ public class Round3Tests
         var c = NewCampus();
         var teacher = AddTeacher(c.Db);
         Allocate(c.Db, teacher, c.ClassA, c.Maths);
+        c.Db.ClassSubjects.Add(new ClassSubject { ClassRoomId = c.ClassA.Id, SubjectId = c.Maths.Id });
+        c.Db.SaveChanges();
         var hod = AddUser(c.Db, "HOD");
         var start = DateTime.UtcNow.Date.AddDays(10);
         CreateExamRequest Exam(decimal max, DateTime examDate) => new()

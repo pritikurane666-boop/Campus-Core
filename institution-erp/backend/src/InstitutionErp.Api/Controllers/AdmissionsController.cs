@@ -65,6 +65,10 @@ public class AdmissionsController : ControllerBase
         {
             return BadRequest(new { message = "Date of birth cannot be today or in the future." });
         }
+        if (request.DateOfBirth.Date < SchoolRules.EarliestBirthDate)
+        {
+            return BadRequest(new { message = "Enter a valid date of birth (not before 1950)." });
+        }
 
         var email = (request.Email ?? string.Empty).Trim();
         var lowerEmail = email.ToLower();

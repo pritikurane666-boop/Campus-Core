@@ -91,6 +91,13 @@ public class NoticesController : ControllerBase
             })
             .ToListAsync();
 
+        var posterEmails = rows.Select(r => r.PostedBy).Where(e => !string.IsNullOrEmpty(e)).Select(e => e.ToLower()).Distinct().ToList();
+        var posters = posterEmails.Count == 0 ? new Dictionary<string, string>() : (await _db.Users.AsNoTracking()
+            .Where(u => posterEmails.Contains(u.Email.ToLower()))
+            .Select(u => new { u.Email, u.FirstName, u.LastName }).ToListAsync())
+            .GroupBy(u => u.Email.ToLower())
+            .ToDictionary(g => g.Key, g => $"{g.First().FirstName} {g.First().LastName}".Trim());
+
         var notices = rows.Select(n => new NoticeDto
         {
             Id = n.Id,
@@ -104,6 +111,7 @@ public class NoticesController : ControllerBase
             AttachmentUrl = n.AttachmentUrl,
             IsPinned = n.IsPinned,
             PostedBy = n.PostedBy,
+            PostedByName = posters.GetValueOrDefault((n.PostedBy ?? "").ToLower(), n.PostedBy ?? ""),
             CreatedAt = n.CreatedAt
         }).ToList();
 
@@ -180,6 +188,8 @@ public class NoticesController : ControllerBase
             AttachmentUrl = notice.AttachmentUrl,
             IsPinned = notice.IsPinned,
             PostedBy = notice.PostedBy,
+            PostedByName = (await _db.Users.AsNoTracking().Where(u => u.Id == _currentUserService.UserId)
+                .Select(u => u.FirstName + " " + u.LastName).FirstOrDefaultAsync())?.Trim() is { Length: > 0 } posterName ? posterName : notice.PostedBy,
             CreatedAt = notice.CreatedAt
         });
     }
@@ -419,8 +429,10 @@ public class DashboardController : ControllerBase
         if (last30DaysAttendances.Count > 0)
         {
             var studentGroups = last30DaysAttendances.GroupBy(a => a.StudentId);
+            // Same meaning as the overview: (Present + Late) out of the days recorded; a student with no recorded days never appears.
             var lowStudentIds = studentGroups
                 .Where(g => g.Count() > 0 && ((decimal)g.Count(a => a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late) / g.Count() * 100m) < 75m)
+                .OrderBy(g => (decimal)g.Count(a => a.Status == AttendanceStatus.Present || a.Status == AttendanceStatus.Late) / g.Count())
                 .Select(g => g.Key)
                 .Take(10)
                 .ToList();
@@ -428,7 +440,7 @@ public class DashboardController : ControllerBase
             if (lowStudentIds.Count > 0)
             {
                 var lowStudents = await _db.Students
-                    .Where(s => lowStudentIds.Contains(s.Id))
+                    .Where(s => lowStudentIds.Contains(s.Id) && s.Status == StudentStatus.Active)
                     .Include(s => s.User)
                     .Include(s => s.ClassRoom)
                     .AsNoTracking()
@@ -918,6 +930,125 @@ public class AuditLogsController : ControllerBase
             })
             .ToListAsync();
 
+        await FillReadableAsync(logs);
+
         return Ok(PagedResult<AuditLogDto>.Create(logs, total, page, pageSize));
+    }
+
+    /// <summary>Sign-in events happen before the request knows who is calling; the user they are about is the actor.</summary>
+    private static readonly HashSet<string> SignInActions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Login", "AccountLockout", "EmailOtpVerified", "TotpVerified", "TotpVerifyFailed", "TotpConfirmFailed",
+        "TotpEnrolled", "TotpRecoveryCodeUsed", "TotpRecoveryCodesRegenerated", "KeepPassword", "ResetPassword", "ChangePassword"
+    };
+
+    private static bool IsGuid(string? s, out Guid id) => Guid.TryParse(s, out id);
+
+    private async Task FillReadableAsync(List<AuditLogDto> logs)
+    {
+        if (logs.Count == 0) return;
+
+        static bool Anonymous(string? e) => string.IsNullOrWhiteSpace(e) || e.Equals("Anonymous", StringComparison.OrdinalIgnoreCase);
+
+        // 1. Who did it: by user id, else by email, else (sign-in events) the user the event is about.
+        var userIds = new HashSet<Guid>();
+        var emails = new HashSet<string>();
+        foreach (var l in logs)
+        {
+            if (l.UserId.HasValue) userIds.Add(l.UserId.Value);
+            else if (!Anonymous(l.UserEmail)) emails.Add(l.UserEmail!.ToLower());
+            else if (l.EntityName == "User" && SignInActions.Contains(l.Action) && IsGuid(l.EntityId, out var uid)) userIds.Add(uid);
+        }
+        // Record labels for user-targeted rows need the same lookup.
+        foreach (var l in logs.Where(x => x.EntityName == "User" && IsGuid(x.EntityId, out _)))
+            userIds.Add(Guid.Parse(l.EntityId!));
+
+        var emailList = emails.ToList();
+        var users = await _db.Users.AsNoTracking().IgnoreQueryFilters()
+            .Where(u => userIds.Contains(u.Id) || emailList.Contains(u.Email.ToLower()))
+            .Select(u => new { u.Id, u.Email, u.FirstName, u.LastName })
+            .ToListAsync();
+        var byId = users.ToDictionary(u => u.Id, u => (Name: $"{u.FirstName} {u.LastName}".Trim(), u.Email));
+        var byEmail = users.GroupBy(u => u.Email.ToLower()).ToDictionary(g => g.Key, g => $"{g.First().FirstName} {g.First().LastName}".Trim());
+
+        foreach (var l in logs)
+        {
+            if (l.UserId.HasValue && byId.TryGetValue(l.UserId.Value, out var a))
+            {
+                l.ActorName = a.Name;
+                if (Anonymous(l.UserEmail)) l.UserEmail = a.Email;
+            }
+            else if (!Anonymous(l.UserEmail) && byEmail.TryGetValue(l.UserEmail!.ToLower(), out var n))
+            {
+                l.ActorName = n;
+            }
+            else if (Anonymous(l.UserEmail) && l.EntityName == "User" && SignInActions.Contains(l.Action)
+                     && IsGuid(l.EntityId, out var target) && byId.TryGetValue(target, out var t))
+            {
+                l.ActorName = t.Name;
+                l.UserEmail = t.Email;
+            }
+        }
+
+        // 2. What it was done to.
+        List<Guid> Ids(string entity) => logs.Where(l => l.EntityName == entity && IsGuid(l.EntityId, out _))
+            .Select(l => Guid.Parse(l.EntityId!)).Distinct().ToList();
+
+        var students = Ids("Student");
+        var studentNames = students.Count == 0 ? new() : (await _db.Students.AsNoTracking().IgnoreQueryFilters()
+            .Where(s => students.Contains(s.Id)).Select(s => new { s.Id, s.User.FirstName, s.User.LastName }).ToListAsync())
+            .ToDictionary(s => s.Id, s => $"{s.FirstName} {s.LastName}".Trim());
+        var teachers = Ids("Teacher");
+        var teacherNames = teachers.Count == 0 ? new() : (await _db.Teachers.AsNoTracking().IgnoreQueryFilters()
+            .Where(t => teachers.Contains(t.Id)).Select(t => new { t.Id, t.User.FirstName, t.User.LastName }).ToListAsync())
+            .ToDictionary(t => t.Id, t => $"{t.FirstName} {t.LastName}".Trim());
+        var classIds = Ids("ClassRoom");
+        var classNames = classIds.Count == 0 ? new() : (await _db.Classes.AsNoTracking().IgnoreQueryFilters()
+            .Where(c => classIds.Contains(c.Id)).ToListAsync()).ToDictionary(c => c.Id, c => c.FullName);
+        var examIds = Ids("Exam");
+        var examNames = examIds.Count == 0 ? new() : await _db.Exams.AsNoTracking().IgnoreQueryFilters()
+            .Where(e => examIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.Name);
+        var noticeIds = Ids("Notice");
+        var noticeNames = noticeIds.Count == 0 ? new() : await _db.Notices.AsNoTracking().IgnoreQueryFilters()
+            .Where(n => noticeIds.Contains(n.Id)).ToDictionaryAsync(n => n.Id, n => n.Title);
+        var subjectIds = Ids("Subject");
+        var subjectNames = subjectIds.Count == 0 ? new() : await _db.Subjects.AsNoTracking().IgnoreQueryFilters()
+            .Where(s => subjectIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name);
+        var yearIds = Ids("AcademicYear");
+        var yearNames = yearIds.Count == 0 ? new() : await _db.AcademicYears.AsNoTracking().IgnoreQueryFilters()
+            .Where(y => yearIds.Contains(y.Id)).ToDictionaryAsync(y => y.Id, y => y.Name);
+        var deptIds = Ids("Department");
+        var deptNames = deptIds.Count == 0 ? new() : await _db.Departments.AsNoTracking().IgnoreQueryFilters()
+            .Where(d => deptIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.Name);
+        var admissionIds = Ids("Admission");
+        var admissionNames = admissionIds.Count == 0 ? new() : (await _db.Admissions.AsNoTracking().IgnoreQueryFilters()
+            .Where(x => admissionIds.Contains(x.Id)).Select(x => new { x.Id, x.FirstName, x.LastName }).ToListAsync())
+            .ToDictionary(x => x.Id, x => $"{x.FirstName} {x.LastName}".Trim());
+        var classAtt = logs.Where(l => l.EntityName == "Attendance" && IsGuid(l.EntityId, out _)).Select(l => Guid.Parse(l.EntityId!)).Distinct().ToList();
+        if (classAtt.Count > 0)
+        {
+            foreach (var c in await _db.Classes.AsNoTracking().IgnoreQueryFilters().Where(c => classAtt.Contains(c.Id)).ToListAsync())
+                classNames[c.Id] = c.FullName;
+        }
+
+        foreach (var l in logs)
+        {
+            if (!IsGuid(l.EntityId, out var id)) continue;
+            string? label = l.EntityName switch
+            {
+                "User" => byId.TryGetValue(id, out var u) ? u.Name : null,
+                "Student" => studentNames.GetValueOrDefault(id),
+                "Teacher" => teacherNames.GetValueOrDefault(id),
+                "ClassRoom" or "Attendance" => classNames.GetValueOrDefault(id),
+                "Exam" => examNames.GetValueOrDefault(id),
+                "Notice" => noticeNames.GetValueOrDefault(id),
+                "Subject" => subjectNames.GetValueOrDefault(id),
+                "AcademicYear" => yearNames.GetValueOrDefault(id),
+                "Department" => deptNames.GetValueOrDefault(id),
+                "Admission" => admissionNames.GetValueOrDefault(id),
+                _ => null
+            };
+            if (!string.IsNullOrWhiteSpace(label)) l.RecordLabel = label;
+        }
     }
 }

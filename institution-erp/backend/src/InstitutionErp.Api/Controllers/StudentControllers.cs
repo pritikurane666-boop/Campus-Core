@@ -272,6 +272,10 @@ public class StudentsController : ControllerBase
         }
         var detailsError = await ValidateDetailsAsync(request.ClassRoomId, request.RollNumber, request.DateOfBirth, null);
         if (detailsError != null) return BadRequest(new { message = detailsError });
+        var yearActive = await _db.Classes.Where(c => c.Id == request.ClassRoomId)
+            .Select(c => c.AcademicYear != null && c.AcademicYear.IsActive).FirstAsync();
+        if (!yearActive)
+            return BadRequest(new { message = "That class belongs to an academic year that is not active. Choose a class of the current year." });
 
         var strategy = _db.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync<ActionResult<StudentDto>>(async () =>
@@ -521,6 +525,8 @@ public class StudentsController : ControllerBase
             return "Enter a roll number.";
         if (dateOfBirth.Date >= DateTime.UtcNow.Date)
             return "Date of birth cannot be today or in the future.";
+        if (dateOfBirth.Date < SchoolRules.EarliestBirthDate)
+            return "Enter a valid date of birth (not before 1950).";
 
         var roll = rollNumber.Trim().ToLower();
         var rollTaken = await _db.Students.AnyAsync(s =>

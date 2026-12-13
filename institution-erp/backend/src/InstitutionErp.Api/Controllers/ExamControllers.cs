@@ -226,6 +226,9 @@ public class ExamsController : ControllerBase
             return BadRequest(new { message = $"Each subject's exam date must fall between the exam's start ({startDate:dd MMM yyyy}) and end ({endDate:dd MMM yyyy}) dates." });
         }
 
+        var subjectError = await SubjectListErrorAsync(request.ClassRoomId, request.Subjects);
+        if (subjectError != null) return BadRequest(new { message = subjectError });
+
         var exam = new Exam
         {
             Name = request.Name,
@@ -351,11 +354,84 @@ public class ExamsController : ControllerBase
         }
         if (request.StartDate != default) exam.StartDate = DateTime.SpecifyKind(request.StartDate, DateTimeKind.Utc);
         if (request.EndDate != default) exam.EndDate = DateTime.SpecifyKind(request.EndDate, DateTimeKind.Utc);
+        if (exam.EndDate < exam.StartDate) return BadRequest(new { message = "The exam's end date cannot be before its start date." });
+
+        if (request.Subjects != null && request.Subjects.Count > 0)
+        {
+            var listError = await SubjectListErrorAsync(exam.ClassRoomId, request.Subjects);
+            if (listError != null) return BadRequest(new { message = listError });
+            var sentOutside = request.Subjects.FirstOrDefault(sub =>
+                sub.ExamDate != default && (sub.ExamDate.Date < exam.StartDate.Date || sub.ExamDate.Date > exam.EndDate.Date));
+            if (sentOutside != null)
+                return BadRequest(new { message = $"Each subject's exam date must fall between the exam's start ({exam.StartDate:dd MMM yyyy}) and end ({exam.EndDate:dd MMM yyyy}) dates." });
+
+            var sentIds = request.Subjects.Select(s => s.SubjectId).ToHashSet();
+            var existing = exam.ExamSubjects.Where(es => !es.IsDeleted).ToList();
+            var dropped = existing.Where(es => !sentIds.Contains(es.SubjectId)).ToList();
+            if (dropped.Count > 0)
+            {
+                var droppedIds = dropped.Select(d => d.Id).ToList();
+                var hasMarks = await _db.ExamMarks.AnyAsync(m => droppedIds.Contains(m.ExamSubjectId));
+                if (hasMarks) return BadRequest(new { message = "A subject that already has marks entered cannot be removed from the exam." });
+                _db.ExamSubjects.RemoveRange(dropped);
+            }
+            foreach (var sub in request.Subjects)
+            {
+                var current = existing.FirstOrDefault(es => es.SubjectId == sub.SubjectId);
+                var date = sub.ExamDate != default ? DateTime.SpecifyKind(sub.ExamDate, DateTimeKind.Utc) : exam.StartDate;
+                if (current == null)
+                {
+                    _db.ExamSubjects.Add(new ExamSubject
+                    {
+                        ExamId = exam.Id, SubjectId = sub.SubjectId, MaxMarks = sub.MaxMarks,
+                        PassMarks = sub.PassMarks > 0 ? sub.PassMarks : Math.Min(35, sub.MaxMarks), ExamDate = date
+                    });
+                }
+                else
+                {
+                    current.MaxMarks = sub.MaxMarks;
+                    current.PassMarks = sub.PassMarks;
+                    current.ExamDate = date;
+                }
+            }
+        }
+        else
+        {
+            // No subject list sent: the dates may not shrink past the subjects that are already scheduled.
+            var stray = exam.ExamSubjects.FirstOrDefault(es => !es.IsDeleted
+                && (es.ExamDate.Date < exam.StartDate.Date || es.ExamDate.Date > exam.EndDate.Date));
+            if (stray != null)
+                return BadRequest(new { message = $"A subject is scheduled on {stray.ExamDate:dd MMM yyyy}, outside the new dates ({exam.StartDate:dd MMM yyyy} to {exam.EndDate:dd MMM yyyy}). Move that subject first." });
+        }
 
         await _db.SaveChangesAsync();
         await _auditLogService.LogAsync("UpdateExam", "Exam", exam.Id.ToString(), null, request);
 
         return Ok(await LoadExamDtoAsync(exam.Id));
+    }
+
+    /// <summary>
+    /// Every subject must exist, be taught in the class, and appear only once.
+    /// Returns an error message, or null when the list is fine (or empty, which auto-fills from the class).
+    /// </summary>
+    private async Task<string?> SubjectListErrorAsync(Guid classRoomId, List<AddExamSubjectRequest>? subjects)
+    {
+        if (subjects == null || subjects.Count == 0) return null;
+        var ids = subjects.Select(s => s.SubjectId).ToList();
+        if (ids.Distinct().Count() != ids.Count) return "The same subject is listed more than once.";
+
+        var known = await _db.Subjects.Where(s => ids.Contains(s.Id)).Select(s => s.Id).ToListAsync();
+        if (known.Count != ids.Count) return "One of the selected subjects was not found.";
+
+        var linked = await _db.ClassSubjects.Where(cs => cs.ClassRoomId == classRoomId && ids.Contains(cs.SubjectId))
+            .Select(cs => cs.SubjectId).ToListAsync();
+        var unlinked = ids.Except(linked).ToList();
+        if (unlinked.Count > 0)
+        {
+            var name = await _db.Subjects.Where(s => s.Id == unlinked[0]).Select(s => s.Name).FirstAsync();
+            return $"{name} is not taught in this class. Add it to the class first.";
+        }
+        return null;
     }
 
     /// <summary>A missing or zero maximum means the usual 100.</summary>

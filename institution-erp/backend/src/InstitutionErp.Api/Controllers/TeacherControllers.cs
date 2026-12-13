@@ -561,6 +561,10 @@ public class TeachersController : ControllerBase
 [Authorize]
 public class TimetableController : ControllerBase
 {
+    /// <summary>The periods a school day can have; the standard timings cover 1 to 6.</summary>
+    public const int MinPeriod = 1;
+    public const int MaxPeriod = 12;
+
     private readonly ApplicationDbContext _db;
     private readonly IAuditLogService _auditLogService;
     private readonly ICurrentUserService _currentUserService;
@@ -742,6 +746,11 @@ public class TimetableController : ControllerBase
         if (!Enum.IsDefined(typeof(DayOfWeek), request.DayOfWeek))
         {
             return BadRequest(new { message = "Choose a valid day of the week (0 = Sunday ... 6 = Saturday)." });
+        }
+
+        if (request.PeriodNumber < MinPeriod || request.PeriodNumber > MaxPeriod)
+        {
+            return BadRequest(new { message = $"Period number must be between {MinPeriod} and {MaxPeriod}." });
         }
 
         var isAdmin = User.IsInRole("HOD");

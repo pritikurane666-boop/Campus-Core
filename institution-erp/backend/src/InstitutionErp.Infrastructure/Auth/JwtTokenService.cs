@@ -36,7 +36,10 @@ public class JwtTokenService : IJwtTokenService
             new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new("must_change_password", "false")
+            new("must_change_password", "false"),
+            // The standard iat claim only has whole-second precision; this one lets a revoke stamp tell
+            // a token issued earlier in the same second apart from one issued after it.
+            new(IssuedAtMillisClaim, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64)
         };
 
         foreach (var role in roles)
@@ -57,6 +60,8 @@ public class JwtTokenService : IJwtTokenService
         var token = tokenHandler.CreateToken(tokenDescriptor);
         return tokenHandler.WriteToken(token);
     }
+
+    public const string IssuedAtMillisClaim = "iat_ms";
 
     public string GenerateRefreshToken()
     {

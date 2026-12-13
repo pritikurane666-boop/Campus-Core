@@ -210,6 +210,8 @@ public class AttendanceController : ControllerBase
             .Where(a => a.ClassRoomId == classId && a.Date >= targetDate && a.Date < nextDate)
             .ToListAsync();
 
+        var markerNames = await MarkerNamesAsync(attendances.Where(a => !string.IsNullOrEmpty(a.MarkedBy)).Select(a => a.MarkedBy!).Distinct().ToList());
+
         var records = students.Select(s =>
         {
             var att = attendances.FirstOrDefault(a => a.StudentId == s.Id);
@@ -222,7 +224,7 @@ public class AttendanceController : ControllerBase
                 Date = targetDate,
                 Status = att?.Status ?? AttendanceStatus.Present,
                 Remarks = att?.Remarks,
-                MarkedBy = att?.MarkedBy
+                MarkedBy = string.IsNullOrEmpty(att?.MarkedBy) ? null : markerNames.GetValueOrDefault(att!.MarkedBy!.ToLower(), att.MarkedBy!)
             };
         }).ToList();
 
@@ -264,6 +266,11 @@ public class AttendanceController : ControllerBase
     {
         var targetDate = DateTime.SpecifyKind((date ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
         var nextDate = targetDate.AddDays(1);
+
+        if (academicYearId is { } asked && asked != Guid.Empty && !await _db.AcademicYears.AnyAsync(y => y.Id == asked))
+        {
+            return BadRequest(new { message = "That academic year was not found." });
+        }
 
         // Only one academic year at a time: the one asked for, else the current one.
         var yearId = academicYearId is { } requested && requested != Guid.Empty

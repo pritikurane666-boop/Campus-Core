@@ -20,6 +20,12 @@ public static class AcademicCalendar
     }
 }
 
+/// <summary>Sanity limits shared by the forms that take a date of birth.</summary>
+public static class SchoolRules
+{
+    public static readonly DateTime EarliestBirthDate = new(1950, 1, 1);
+}
+
 /// <summary>Grade bands are looked up by their lower bound so no percentage falls between bands.</summary>
 public static class Grading
 {

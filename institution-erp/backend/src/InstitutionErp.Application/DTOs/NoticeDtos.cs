@@ -14,6 +14,8 @@ public class NoticeDto
     public string? AttachmentUrl { get; set; }
     public bool IsPinned { get; set; }
     public string PostedBy { get; set; } = string.Empty;
+    /// <summary>The poster's full name (PostedBy is their sign-in email); falls back to the email when no account matches.</summary>
+    public string PostedByName { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
 }
 

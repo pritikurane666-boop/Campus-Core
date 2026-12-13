@@ -112,8 +112,14 @@ public static class UserAccess
 
         if (snapshot.TokensValidAfter is { } validAfter)
         {
-            // iat has whole-second precision: a token from the same second as the stamp is still accepted,
-            // so a token issued right after (e.g. by change-password) keeps working.
+            var stampMillis = new DateTimeOffset(DateTime.SpecifyKind(validAfter, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+            // Tokens carry their issue time in milliseconds: one issued earlier in the same second as the stamp
+            // is refused, one issued after it (e.g. by change-password) keeps working.
+            if (long.TryParse(principal!.FindFirstValue("iat_ms"), out var issuedAtMillis))
+                return issuedAtMillis < stampMillis ? StaleTokenMessage : null;
+
+            // Older tokens only have iat, which has whole-second precision: a token from the same second
+            // as the stamp is still accepted.
             var iat = principal!.FindFirstValue("iat");
             if (!long.TryParse(iat, out var issuedAtSeconds)) return StaleTokenMessage;
             var stampSeconds = new DateTimeOffset(DateTime.SpecifyKind(validAfter, DateTimeKind.Utc)).ToUnixTimeSeconds();

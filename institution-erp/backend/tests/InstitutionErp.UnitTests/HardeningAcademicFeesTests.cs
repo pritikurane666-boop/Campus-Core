@@ -461,6 +461,7 @@ public class HardeningAcademicFeesTests
         var c = NewCampus();
         var subject = new Subject { Name = "Physics", Code = "PHY" };
         c.Db.Add(subject);
+        c.Db.ClassSubjects.Add(new ClassSubject { ClassRoomId = c.ClassA.Id, Subject = subject });
         await c.Db.SaveChangesAsync();
         var start = DateTime.UtcNow.Date.AddDays(5);
 
@@ -489,6 +490,7 @@ public class HardeningAcademicFeesTests
         var c = NewCampus();
         var subject = new Subject { Name = "Physics", Code = "PHY" };
         c.Db.Add(subject);
+        c.Db.ClassSubjects.Add(new ClassSubject { ClassRoomId = c.ClassA.Id, Subject = subject });
         await c.Db.SaveChangesAsync();
 
         var result = await Exams(c.Db).Create(new CreateExamRequest
