@@ -184,6 +184,7 @@ builder.Services.AddOptions<TotpOptions>()
     .ValidateOnStart();
 
 // 3. Add Layers
+DatabaseProviderGuard.EnsureAllowed(builder.Configuration["Database:Provider"], builder.Environment.EnvironmentName);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -214,6 +215,21 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = jwtOptions.Audience,
         ValidateLifetime = true,
         ClockSkew = TimeSpan.Zero
+    };
+    // A signed token is not enough: the account must still exist, be active and hold the roles it claims.
+    // Cached ~30s per user and evicted whenever an account is deleted, deactivated or has its roles changed.
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async context =>
+        {
+            var services = context.HttpContext.RequestServices;
+            var reason = await UserAccess.ValidateAsync(
+                context.Principal,
+                services.GetRequiredService<ApplicationDbContext>(),
+                services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+                context.HttpContext.RequestAborted);
+            if (reason != null) context.Fail(reason);
+        }
     };
 });
 

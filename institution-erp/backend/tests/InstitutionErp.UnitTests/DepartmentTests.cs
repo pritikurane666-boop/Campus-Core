@@ -151,7 +151,7 @@ public class DepartmentTests
         var dept = await CreateDept(db, "Computer Science");
 
         var created = await Classes(db).Create(new CreateClassRoomRequest("SY CSE", "A", 60, year.Id, dept.Id));
-        await Classes(db).Create(new CreateClassRoomRequest("FY Common", "", 60, year.Id));
+        await Classes(db).Create(new CreateClassRoomRequest("FY Common", "A", 60, year.Id));
 
         var dto = (ClassRoomDto)((CreatedAtActionResult)created.Result!).Value!;
         dto.DepartmentId.Should().Be(dept.Id);

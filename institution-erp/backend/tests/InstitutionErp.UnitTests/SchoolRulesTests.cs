@@ -591,8 +591,10 @@ public class SchoolRulesTests
 
         var dto = await AdminDashboard(c.Db, NewCache());
 
-        dto.TotalTeachers.Should().Be(1, "a teacher whose account was deleted or disabled is not on the Teachers list");
-        dto.TotalStudents.Should().Be(1);
+        // Totals match the default Teachers / Students lists: only a deleted account drops out; a disabled login,
+        // a resigned teacher or an inactive student still appears in those lists, so they are counted too.
+        dto.TotalTeachers.Should().Be(3, "only the teacher whose account was deleted is missing from the Teachers list");
+        dto.TotalStudents.Should().Be(2, "only the student whose account was deleted is missing from the Students list");
         dto.ClassWiseStrength.Single(x => x.ClassName == c.ClassA.FullName).StudentCount.Should().Be(1);
     }
 

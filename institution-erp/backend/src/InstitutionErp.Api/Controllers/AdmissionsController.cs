@@ -49,6 +49,24 @@ public class AdmissionsController : ControllerBase
     [EnableRateLimiting("auth-limit")]
     public async Task<ActionResult<AdmissionDto>> Apply([FromBody] ApplyAdmissionRequest request)
     {
+        var desiredClass = request.DesiredClassRoomId == Guid.Empty
+            ? null
+            : await _db.Classes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.DesiredClassRoomId);
+        if (desiredClass == null)
+        {
+            return BadRequest(new { message = "Choose a class from the list. The selected class does not exist." });
+        }
+
+        var email = (request.Email ?? string.Empty).Trim();
+        var lowerEmail = email.ToLower();
+        var hasPending = await _db.Admissions.AnyAsync(a =>
+            a.Email.ToLower() == lowerEmail &&
+            (a.Status == AdmissionStatus.Submitted || a.Status == AdmissionStatus.UnderReview || a.Status == AdmissionStatus.Waitlisted));
+        if (hasPending)
+        {
+            return BadRequest(new { message = "An application with this email is already being processed. Check its status with your reference number instead of applying again." });
+        }
+
         var refNumber = await _sequenceGenerator.NextAdmissionReferenceNumberAsync();
 
         var admission = new Admission
@@ -56,7 +74,7 @@ public class AdmissionsController : ControllerBase
             ReferenceNumber = refNumber,
             FirstName = request.FirstName,
             LastName = request.LastName,
-            Email = request.Email,
+            Email = email,
             PhoneNumber = request.PhoneNumber,
             DateOfBirth = DateTime.SpecifyKind(request.DateOfBirth, DateTimeKind.Utc),
             Gender = request.Gender,
@@ -100,7 +118,18 @@ public class AdmissionsController : ControllerBase
             FullName = admission.FullName,
             Email = admission.Email,
             PhoneNumber = admission.PhoneNumber,
+            DateOfBirth = admission.DateOfBirth,
+            Gender = admission.Gender,
             BloodGroup = admission.BloodGroup,
+            Address = admission.Address,
+            GuardianName = admission.GuardianName,
+            GuardianPhone = admission.GuardianPhone,
+            GuardianEmail = admission.GuardianEmail,
+            GuardianRelation = admission.GuardianRelation,
+            DesiredClassRoomId = admission.DesiredClassRoomId,
+            DesiredClassName = desiredClass.FullName,
+            PreviousSchoolName = admission.PreviousSchoolName,
+            PreviousSchoolPercentage = admission.PreviousSchoolPercentage,
             Status = admission.Status,
             CreatedAt = admission.CreatedAt
         });
@@ -124,9 +153,13 @@ public class AdmissionsController : ControllerBase
             FirstName = adm.FirstName,
             LastName = adm.LastName,
             FullName = adm.FullName,
-            Email = adm.Email,
-            PhoneNumber = adm.PhoneNumber,
+            // Anyone with the reference number can call this, so contact details are masked and
+            // the address and guardian details are left out.
+            Email = ContactMask.Email(adm.Email),
+            PhoneNumber = ContactMask.Phone(adm.PhoneNumber),
+            Gender = adm.Gender,
             BloodGroup = adm.BloodGroup,
+            DesiredClassRoomId = adm.DesiredClassRoomId,
             DesiredClassName = adm.DesiredClassRoom?.FullName ?? "N/A",
             Status = adm.Status,
             ReviewRemarks = adm.ReviewRemarks,
@@ -726,4 +759,28 @@ public class AdmissionDocumentUploadRequest
 {
     public IFormFile File { get; set; } = null!;
     public string DocumentType { get; set; } = string.Empty;
+}
+
+/// <summary>Hides most of an email or phone number for pages anyone can open.</summary>
+public static class ContactMask
+{
+    /// <summary>"priya.k@gmail.com" becomes "pr***@gmail.com".</summary>
+    public static string Email(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return string.Empty;
+        var at = email.IndexOf('@');
+        if (at <= 0) return "***";
+        var local = email[..at];
+        var keep = local.Length <= 2 ? local[..1] : local[..2];
+        return keep + "***" + email[at..];
+    }
+
+    /// <summary>"9876541234" becomes "******1234".</summary>
+    public static string Phone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone)) return string.Empty;
+        var digits = new string(phone.Where(char.IsDigit).ToArray());
+        if (digits.Length <= 4) return new string('*', digits.Length);
+        return new string('*', digits.Length - 4) + digits[^4..];
+    }
 }

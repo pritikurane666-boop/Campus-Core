@@ -400,11 +400,26 @@ public class TeachersController : ControllerBase
     public async Task<IActionResult> DeleteTeacher(Guid id)
     {
         var teacher = await _db.Teachers
-            .Include(t => t.User)
+            .Include(t => t.User).ThenInclude(u => u.UserRoles).ThenInclude(ur => ur.Role)
             .Include(t => t.Allocations)
             .FirstOrDefaultAsync(t => t.Id == id);
 
         if (teacher == null) return NotFound(new { message = "Teacher not found." });
+
+        // Deleting a teacher deletes their login too, so the same guards as Users > Delete apply.
+        if (teacher.User != null)
+        {
+            if (teacher.UserId == _currentUserService.UserId)
+            {
+                return BadRequest(new { message = "You cannot delete your own account." });
+            }
+            var isHod = teacher.User.UserRoles.Any(ur => ur.Role != null && ur.Role.Name.ToLower() == "hod");
+            if (isHod && teacher.User.IsActive &&
+                !await _db.Users.AnyAsync(u => u.Id != teacher.UserId && u.IsActive && u.UserRoles.Any(ur => ur.Role.Name.ToLower() == "hod")))
+            {
+                return BadRequest(new { message = "This is the last active HOD and cannot be deleted." });
+            }
+        }
 
         if (teacher.Allocations.Count > 0)
         {
@@ -418,17 +433,28 @@ public class TeachersController : ControllerBase
             _db.TeacherAllocations.RemoveRange(teacher.Allocations);
         }
 
+        var originalEmail = teacher.User?.Email;
         if (teacher.User != null)
         {
             teacher.User.IsActive = false;
             teacher.User.IsDeleted = true;
+            // Free the address so the same person can be added again (unique index on users.email);
+            // the original email is kept in the audit log below.
+            teacher.User.Email = DeletedAccount.EmailFor(teacher.User.Id);
+            teacher.User.PasswordResetToken = null;
+            teacher.User.PasswordResetTokenExpires = null;
+
+            var refreshTokens = await _db.RefreshTokens.Where(rt => rt.UserId == teacher.User.Id && !rt.IsRevoked).ToListAsync();
+            foreach (var rt in refreshTokens) rt.IsRevoked = true;
         }
 
         _db.Teachers.Remove(teacher);
         await _db.SaveChangesAsync();
 
-        await _auditLogService.LogAsync("DeleteTeacher", "Teacher", id.ToString(), new { teacher.EmployeeCode, teacher.User?.FullName }, null);
+        await _auditLogService.LogAsync("DeleteTeacher", "Teacher", id.ToString(),
+            new { teacher.EmployeeCode, teacher.User?.FullName, email = originalEmail, userId = teacher.UserId }, null);
         DashboardCache.Invalidate(HttpContext);
+        UserAccess.Evict(HttpContext, teacher.UserId);
 
         return Ok(new { message = $"Teacher {teacher.User?.FullName ?? teacher.EmployeeCode} successfully deactivated/deleted." });
     }
@@ -437,13 +463,18 @@ public class TeachersController : ControllerBase
     [Authorize(Roles = "HOD")]
     public async Task<IActionResult> AllocateTeacher(Guid id, [FromBody] AllocateTeacherRequest request)
     {
-        // Conflict check: no double allocation of the same subject in the same class to another teacher
+        // Conflict check: no double allocation of the same subject in the same class
         var existing = await _db.TeacherAllocations
             .FirstOrDefaultAsync(a => a.ClassRoomId == request.ClassRoomId && a.SubjectId == request.SubjectId);
 
         if (existing != null)
         {
-            return BadRequest(new { message = "This class and subject is already allocated to another teacher." });
+            return BadRequest(new
+            {
+                message = existing.TeacherId == id
+                    ? "This class and subject is already allocated to this teacher."
+                    : "This class and subject is already allocated to another teacher."
+            });
         }
 
         if (request.IsClassTeacher)
@@ -733,8 +764,16 @@ public class TimetableController : ControllerBase
             return BadRequest(new { message = "Selected subject is not allocated to this classroom." });
         }
 
-        TimeSpan.TryParse(request.StartTime, out var start);
-        TimeSpan.TryParse(request.EndTime, out var end);
+        var teacherExists = request.TeacherId != Guid.Empty && await _db.Teachers.AnyAsync(t => t.Id == request.TeacherId);
+        if (!teacherExists)
+        {
+            return BadRequest(new { message = "Choose a valid teacher for this period." });
+        }
+
+        if (!TryParseClockTime(request.StartTime, out var start, out var startGiven) || !TryParseClockTime(request.EndTime, out var end, out var endGiven))
+        {
+            return BadRequest(new { message = "Enter times as HH:mm between 00:00 and 23:59." });
+        }
 
         // Institutional standard period timings:
         // Period 1: 10:15 - 11:15
@@ -755,10 +794,20 @@ public class TimetableController : ControllerBase
             { 6, (new TimeSpan(16, 15, 0), new TimeSpan(17, 15, 0)) }
         };
 
-        if ((start == TimeSpan.Zero || end == TimeSpan.Zero) && institutionalTimings.TryGetValue(request.PeriodNumber, out var standardTimes))
+        if ((!startGiven || !endGiven) && institutionalTimings.TryGetValue(request.PeriodNumber, out var standardTimes))
         {
             start = standardTimes.Start;
             end = standardTimes.End;
+            startGiven = endGiven = true;
+        }
+
+        if (!startGiven || !endGiven)
+        {
+            return BadRequest(new { message = "Enter a start and end time for this period." });
+        }
+        if (end <= start)
+        {
+            return BadRequest(new { message = "The period must end after it starts." });
         }
 
         // Clash detection 1: Class already scheduled for this period or overlapping time on that day
@@ -803,18 +852,40 @@ public class TimetableController : ControllerBase
 
         await _auditLogService.LogAsync("CreateTimetableEntry", "TimetableEntry", entry.Id.ToString(), null, request);
 
+        var subjectName = await _db.Subjects.Where(x => x.Id == entry.SubjectId).Select(x => x.Name).FirstOrDefaultAsync() ?? string.Empty;
+        var teacherName = await _db.Teachers.Where(x => x.Id == entry.TeacherId)
+            .Select(x => x.User.FirstName + " " + x.User.LastName).FirstOrDefaultAsync() ?? string.Empty;
+
         return Ok(new TimetableEntryDto
         {
             Id = entry.Id,
             ClassRoomId = entry.ClassRoomId,
+            ClassName = classroom.FullName,
             SubjectId = entry.SubjectId,
+            SubjectName = subjectName,
             TeacherId = entry.TeacherId,
+            TeacherName = teacherName.Trim(),
             DayOfWeek = entry.DayOfWeek,
             PeriodNumber = entry.PeriodNumber,
             StartTime = entry.StartTime.ToString(@"hh\:mm"),
             EndTime = entry.EndTime.ToString(@"hh\:mm"),
             RoomNumber = entry.RoomNumber
         });
+    }
+
+    /// <summary>
+    /// Reads "HH:mm" (or "HH:mm:ss") on a 24-hour clock. A blank value is allowed and reported as not given;
+    /// anything else outside 00:00-23:59 (e.g. "25:00") is invalid rather than wrapped into the next day.
+    /// </summary>
+    public static bool TryParseClockTime(string? value, out TimeSpan time, out bool given)
+    {
+        time = TimeSpan.Zero;
+        given = !string.IsNullOrWhiteSpace(value);
+        if (!given) return true;
+
+        var formats = new[] { @"h\:mm", @"hh\:mm", @"h\:mm\:ss", @"hh\:mm\:ss" };
+        if (!TimeSpan.TryParseExact(value!.Trim(), formats, System.Globalization.CultureInfo.InvariantCulture, out time)) return false;
+        return time >= TimeSpan.Zero && time < TimeSpan.FromDays(1);
     }
 
     [HttpDelete("{id}")]
@@ -991,6 +1062,23 @@ public class TeacherAttendanceController : ControllerBase
     {
         var targetDate = DateTime.SpecifyKind(request.Date.Date, DateTimeKind.Utc);
         var nextDate = targetDate.AddDays(1);
+        var today = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc);
+
+        if (targetDate > today)
+        {
+            return BadRequest(new { message = "Teacher attendance cannot be marked for a future date." });
+        }
+
+        // Soft-deleted teachers (and teachers whose account was deleted) are hidden by the query filters.
+        var teacherExists = await _db.Teachers.AnyAsync(t => t.Id == request.TeacherId && t.User != null && !t.User.IsDeleted);
+        if (!teacherExists)
+        {
+            return NotFound(new { message = "Teacher not found. They may have been removed from the Teachers list." });
+        }
+
+        var markedBy = User?.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                       ?? User?.FindFirst("email")?.Value
+                       ?? "HOD";
         var existing = await _db.TeacherAttendances
             .FirstOrDefaultAsync(a => a.TeacherId == request.TeacherId && a.Date >= targetDate && a.Date < nextDate);
 
@@ -998,6 +1086,7 @@ public class TeacherAttendanceController : ControllerBase
         {
             existing.Status = request.Status;
             existing.Remarks = request.Remarks;
+            existing.MarkedBy = markedBy;
         }
         else
         {
@@ -1006,11 +1095,13 @@ public class TeacherAttendanceController : ControllerBase
                 TeacherId = request.TeacherId,
                 Date = DateTime.SpecifyKind(targetDate, DateTimeKind.Utc),
                 Status = request.Status,
-                Remarks = request.Remarks
+                Remarks = request.Remarks,
+                MarkedBy = markedBy
             });
         }
 
         await _db.SaveChangesAsync();
+        DashboardCache.Invalidate(HttpContext);
         await _auditLogService.LogAsync("MarkTeacherAttendance", "TeacherAttendance", null, null, request);
 
         return Ok(new { message = "Teacher attendance recorded." });

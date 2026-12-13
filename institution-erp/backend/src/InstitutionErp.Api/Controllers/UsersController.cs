@@ -111,6 +111,12 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = "Email already in use." });
         }
 
+        // Accounts deleted before emails were freed on delete still hold their address; release it now.
+        var deletedHolders = await _db.Users.IgnoreQueryFilters()
+            .Where(u => u.IsDeleted && u.Email.ToLower() == request.Email.ToLower())
+            .ToListAsync();
+        foreach (var old in deletedHolders) old.Email = DeletedAccount.EmailFor(old.Id);
+
         var password = string.IsNullOrWhiteSpace(request.Password)
             ? PasswordGenerator.Generate(14)
             : request.Password;
@@ -158,15 +164,39 @@ public class UsersController : ControllerBase
     [HttpPut("{id}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] UpdateUserStatusRequest request)
     {
-        var user = await _db.Users.FindAsync(id);
-        if (user == null) return NotFound();
+        var user = await _db.Users
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .FirstOrDefaultAsync(u => u.Id == id);
+        if (user == null) return NotFound(new { message = "Account not found." });
+
+        var deactivating = user.IsActive && !request.IsActive;
+        if (deactivating)
+        {
+            if (user.Id == _currentUserService.UserId)
+            {
+                return BadRequest(new { message = "You cannot deactivate your own account." });
+            }
+            if (user.UserRoles.Any(ur => IsHodRole(ur.Role.Name)) && await CountOtherActiveHodsAsync(user.Id) == 0)
+            {
+                return BadRequest(new { message = "This is the last active HOD and cannot be deactivated. Give another account the HOD role first." });
+            }
+        }
 
         var oldStatus = user.IsActive;
         user.IsActive = request.IsActive;
+
+        if (deactivating)
+        {
+            // Signed-out everywhere: refresh tokens stop working, and the access-token check below refuses at once.
+            var refreshTokens = await _db.RefreshTokens.Where(rt => rt.UserId == user.Id && !rt.IsRevoked).ToListAsync();
+            foreach (var rt in refreshTokens) rt.IsRevoked = true;
+        }
+
         await _db.SaveChangesAsync();
 
         await _auditLogService.LogAsync("UpdateUserStatus", "User", user.Id.ToString(), new { isActive = oldStatus }, new { isActive = user.IsActive });
         DashboardCache.Invalidate(_cache);
+        UserAccess.Evict(_cache, user.Id);
 
         return Ok(new { message = $"User status updated to {(user.IsActive ? "Active" : "Inactive")}." });
     }
@@ -268,13 +298,36 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = "An account needs at least one role. To remove the last role, delete the account instead." });
         }
 
-        if (request.Roles.Any(r => !r.Equals("HOD", StringComparison.OrdinalIgnoreCase) && !r.Equals("Teacher", StringComparison.OrdinalIgnoreCase)))
+        if (request.Roles.Any(r => r == null || (!r.Equals("HOD", StringComparison.OrdinalIgnoreCase) && !r.Equals("Teacher", StringComparison.OrdinalIgnoreCase))))
         {
             return BadRequest(new { message = "Only HOD and Teacher roles can be assigned." });
         }
 
+        var allRoles = await _db.Roles.ToListAsync();
+        // One entry per role, whatever the casing or repetition in the request ("hod", "HOD", "HOD" -> "HOD").
+        var newRoles = request.Roles
+            .Select(r => r.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(r => allRoles.FirstOrDefault(role => role.Name.Equals(r, StringComparison.OrdinalIgnoreCase)))
+            .Where(r => r != null)
+            .Select(r => r!)
+            .ToList();
+        if (newRoles.Count == 0)
+        {
+            return BadRequest(new { message = "None of the requested roles exist." });
+        }
+
         var oldRoles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
-        var removingHod = oldRoles.Any(IsHodRole) && !request.Roles.Any(IsHodRole);
+        var newRoleNames = newRoles.Select(r => r.Name).ToList();
+
+        var removingTeacher = oldRoles.Any(r => r.Equals("Teacher", StringComparison.OrdinalIgnoreCase)) &&
+                              !newRoleNames.Any(r => r.Equals("Teacher", StringComparison.OrdinalIgnoreCase));
+        if (removingTeacher && await _db.Teachers.AnyAsync(t => t.UserId == user.Id))
+        {
+            return BadRequest(new { message = "This account still has a Teacher profile. Remove them from the Teachers page instead of removing the Teacher role." });
+        }
+
+        var removingHod = oldRoles.Any(IsHodRole) && !newRoleNames.Any(IsHodRole);
         if (removingHod)
         {
             if (user.Id == _currentUserService.UserId)
@@ -287,24 +340,21 @@ public class UsersController : ControllerBase
             }
         }
 
-        var allRoles = await _db.Roles.ToListAsync();
-        _db.UserRoles.RemoveRange(user.UserRoles);
-
-        foreach (var rName in request.Roles)
+        // Remove only the roles that go and add only the ones that are new, so no row is deleted and re-added.
+        var newRoleIds = newRoles.Select(r => r.Id).ToHashSet();
+        _db.UserRoles.RemoveRange(user.UserRoles.Where(ur => !newRoleIds.Contains(ur.RoleId)).ToList());
+        foreach (var r in newRoles.Where(r => !user.UserRoles.Any(ur => ur.RoleId == r.Id)))
         {
-            var r = allRoles.FirstOrDefault(role => role.Name.Equals(rName, StringComparison.OrdinalIgnoreCase));
-            if (r != null)
-            {
-                user.UserRoles.Add(new UserRole { RoleId = r.Id, UserId = user.Id });
-            }
+            user.UserRoles.Add(new UserRole { RoleId = r.Id, UserId = user.Id });
         }
 
         await _db.SaveChangesAsync();
 
-        await _auditLogService.LogAsync("UpdateUserRoles", "User", user.Id.ToString(), new { roles = oldRoles }, new { roles = request.Roles });
+        await _auditLogService.LogAsync("UpdateUserRoles", "User", user.Id.ToString(), new { roles = oldRoles }, new { roles = newRoleNames });
         DashboardCache.Invalidate(_cache);
+        UserAccess.Evict(_cache, user.Id);
 
-        return Ok(new { message = "User roles successfully updated.", roles = request.Roles });
+        return Ok(new { message = "User roles successfully updated.", roles = newRoleNames });
     }
 
     /// <summary>
@@ -349,8 +399,12 @@ public class UsersController : ControllerBase
             student.IsDeleted = true;
         }
 
+        var originalEmail = user.Email;
         user.IsActive = false;
         user.IsDeleted = true;
+        // Free the address so the same person can be added again (unique index on users.email);
+        // the original email is kept in the audit log below.
+        user.Email = DeletedAccount.EmailFor(user.Id);
         user.PasswordResetToken = null;
         user.PasswordResetTokenExpires = null;
 
@@ -362,9 +416,10 @@ public class UsersController : ControllerBase
         await _db.SaveChangesAsync();
 
         await _auditLogService.LogAsync("DeleteUser", "User", user.Id.ToString(),
-            new { email = user.Email, name = user.FullName, roles, teacherId = teacher?.Id, studentId = student?.Id }, null);
+            new { email = originalEmail, name = user.FullName, roles, teacherId = teacher?.Id, studentId = student?.Id }, null);
         DashboardCache.Invalidate(_cache);
+        UserAccess.Evict(_cache, user.Id);
 
-        return Ok(new { message = $"{user.FullName} ({user.Email}) has been deleted." });
+        return Ok(new { message = $"{user.FullName} ({originalEmail}) has been deleted." });
     }
 }

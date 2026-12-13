@@ -62,6 +62,11 @@ public class AllClassesFeePlanResultDto
 {
     public List<string> Created { get; set; } = new();
     public List<SkippedClassDto> Skipped { get; set; } = new();
+    /// <summary>Student fee rows created, changed or removed while billing the new plans.</summary>
+    public int FeeRowsChanged { get; set; }
+    /// <summary>Active students in the classes that got a new plan.</summary>
+    public int StudentsBilled { get; set; }
+    /// <summary>Kept for older clients; same number as <see cref="FeeRowsChanged"/>.</summary>
     public int StudentFeesAssigned { get; set; }
 }
 
