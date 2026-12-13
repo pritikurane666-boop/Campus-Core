@@ -88,12 +88,12 @@ export const AdmissionsQueuePage: React.FC = () => {
 
       if (res?.credentialSlip) {
         setCredentialSlip({
-          title: 'Student Admission Enrolled — Credential Slip',
+          title: 'Student enrolled: login details',
           ...res.credentialSlip,
         });
       } else if (res?.generatedPassword) {
         setCredentialSlip({
-          title: 'Student Admission Enrolled — Credential Slip',
+          title: 'Student enrolled: login details',
           fullName: selectedAdmission ? `${selectedAdmission.firstName} ${selectedAdmission.lastName}` : 'Enrolled Student',
           role: 'Student',
           identifier: res.studentRegistrationNumber,

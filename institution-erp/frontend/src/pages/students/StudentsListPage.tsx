@@ -149,7 +149,7 @@ export const StudentsListPage: React.FC = () => {
       resetAddForm();
       if (res.credentialSlip) {
         setCredentialModal({
-          title: 'Student Enrolled — Credential Slip',
+          title: 'Student enrolled: login details',
           fullName: res.credentialSlip.fullName,
           role: 'Student',
           identifier: res.credentialSlip.identifier,
@@ -177,7 +177,7 @@ export const StudentsListPage: React.FC = () => {
       setCustomResetPassword('');
       if (res.credentialSlip) {
         setCredentialModal({
-          title: 'Student Password Reset — Credential Slip',
+          title: 'Password reset: new login details',
           fullName: res.credentialSlip.fullName,
           role: 'Student',
           identifier: res.credentialSlip.identifier,
@@ -188,7 +188,7 @@ export const StudentsListPage: React.FC = () => {
         });
       } else {
         setCredentialModal({
-          title: 'Student Password Reset — Credential Slip',
+          title: 'Password reset: new login details',
           fullName: studentName,
           role: 'Student',
           identifier: studentId,

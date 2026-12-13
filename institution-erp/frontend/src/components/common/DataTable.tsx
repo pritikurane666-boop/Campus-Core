@@ -19,6 +19,11 @@ export interface DataTableProps<T> {
   page?: number;
   totalPages?: number;
   onPageChange?: (page: number) => void;
+  /** When given, phones (below md) get a stacked card per row instead of the wide table. */
+  mobileCard?: (row: T) => React.ReactNode;
+  /** Stable key for rows (defaults to row.id, then the index). */
+  rowKey?: (row: T) => string;
+  emptyMessage?: string;
 }
 
 export function DataTable<T extends Record<string, any>>({
@@ -32,7 +37,11 @@ export function DataTable<T extends Record<string, any>>({
   page: externalPage,
   totalPages: externalTotalPages,
   onPageChange,
+  mobileCard,
+  rowKey,
+  emptyMessage = 'No records found.',
 }: DataTableProps<T>) {
+  const keyOf = (row: T, idx: number) => (rowKey ? rowKey(row) : (row.id as string | undefined) ?? String(idx));
   const [searchTerm, setSearchTerm] = useState('');
   const [internalPage, setInternalPage] = useState(1);
 
@@ -102,8 +111,31 @@ export function DataTable<T extends Record<string, any>>({
         </div>
       )}
 
+      {/* Stacked cards on phones */}
+      {mobileCard && (
+        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {isLoading ? (
+            Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="p-4 space-y-2">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-56" />
+                <Skeleton className="h-8 w-full" />
+              </div>
+            ))
+          ) : paginatedData.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-slate-400">{emptyMessage}</p>
+          ) : (
+            paginatedData.map((row, idx) => (
+              <div key={keyOf(row, idx)} className="p-4">
+                {mobileCard(row)}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
       {/* Table grid */}
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto ${mobileCard ? 'hidden md:block' : ''}`}>
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 text-xs uppercase font-semibold border-b border-slate-150 dark:border-slate-800">
             <tr>
@@ -138,13 +170,13 @@ export function DataTable<T extends Record<string, any>>({
             ) : paginatedData.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-6 py-12 text-center text-slate-400">
-                  No records found.
+                  {emptyMessage}
                 </td>
               </tr>
             ) : (
               paginatedData.map((row, rowIdx) => (
                 <tr
-                  key={rowIdx}
+                  key={keyOf(row, rowIdx)}
                   className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors duration-150 ease-out"
                 >
                   {columns.map((col, colIdx) => (
@@ -172,6 +204,8 @@ export function DataTable<T extends Record<string, any>>({
           </span>
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
+              aria-label="Previous page"
               onClick={() => handlePageChange(currentPage - 1)}
               disabled={currentPage <= 1}
               className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-all duration-150 active:scale-95"
@@ -179,6 +213,8 @@ export function DataTable<T extends Record<string, any>>({
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
+              type="button"
+              aria-label="Next page"
               onClick={() => handlePageChange(currentPage + 1)}
               disabled={currentPage >= totalPages}
               className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-all duration-150 active:scale-95"

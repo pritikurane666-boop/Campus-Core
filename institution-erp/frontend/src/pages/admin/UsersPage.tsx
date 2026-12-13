@@ -4,11 +4,13 @@ import { adminApi } from '../../api/endpoints';
 import { User } from '../../types';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
-import { Shield, Plus, Search, CheckCircle, XCircle, Key, Filter, RefreshCw, Trash2, X } from 'lucide-react';
+import { Shield, Plus, Search, CheckCircle, XCircle, Key, Filter, RefreshCw, Trash2, X, Power } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { useAuth } from '../../store/authContext';
 
-import { toast } from '../../utils/feedback';
+import { toast, confirmDialog } from '../../utils/feedback';
+
 const ALL_ROLES = ['HOD', 'Teacher'];
 
 export const UsersPage: React.FC = () => {
@@ -37,6 +39,22 @@ export const UsersPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState('Teacher');
 
+  // Accounts show up on several pages (teacher list, student list, class teacher names,
+  // dashboard counts), so refresh all of them after any account change.
+  const invalidateAccountViews = () => {
+    for (const key of [
+      'users-list',
+      'teachers-list',
+      'students-list',
+      'portal-students-list',
+      'students-search',
+      'classes-list',
+      'admin-dashboard',
+    ]) {
+      queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
+
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['users-list', page, search, roleFilter],
     queryFn: () => adminApi.getUsers({
@@ -50,8 +68,9 @@ export const UsersPage: React.FC = () => {
   const toggleStatusMutation = useMutation({
     mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
       adminApi.updateUserStatus(id, isActive),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users-list'] });
+    onSuccess: (_res, vars) => {
+      invalidateAccountViews();
+      toast.success(vars.isActive ? 'Account activated.' : 'Account deactivated.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -61,13 +80,13 @@ export const UsersPage: React.FC = () => {
   const createUserMutation = useMutation({
     mutationFn: (userData: any) => adminApi.createUser(userData),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users-list'] });
+      invalidateAccountViews();
       setIsAddUserModalOpen(false);
       setFirstName('');
       setLastName('');
       setEmail('');
       setPassword('');
-      toast.success('System user account created successfully!');
+      toast.success('Account created.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -79,7 +98,7 @@ export const UsersPage: React.FC = () => {
       adminApi.resetUserPassword(id, pass),
     onSuccess: () => {
       setResetModalUser(null);
-      toast.success('User password has been reset successfully!');
+      toast.success('Password reset. Share the new password with the person.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -90,9 +109,9 @@ export const UsersPage: React.FC = () => {
     mutationFn: ({ id, roles }: { id: string; roles: string[] }) =>
       adminApi.updateUserRoles(id, roles),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users-list'] });
+      invalidateAccountViews();
       setEditRolesUser(null);
-      toast.success('User roles updated successfully!');
+      toast.success('Roles updated.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -104,7 +123,8 @@ export const UsersPage: React.FC = () => {
     mutationFn: ({ id, roles }: { id: string; roles: string[] }) =>
       adminApi.updateUserRoles(id, roles),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users-list'] });
+      invalidateAccountViews();
+      toast.success('Role removed.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -114,8 +134,7 @@ export const UsersPage: React.FC = () => {
   const deleteUserMutation = useMutation({
     mutationFn: (id: string) => adminApi.deleteUser(id),
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['users-list'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
+      invalidateAccountViews();
       setDeleteUserTarget(null);
       toast.success(res?.message || 'Account deleted.');
     },
@@ -132,9 +151,112 @@ export const UsersPage: React.FC = () => {
       toast.error(`${r} is the only role of ${nameOf(u)}. To remove it, delete the account instead.`);
       return;
     }
-    if (window.confirm(`Remove the ${r} role from ${nameOf(u)}?`)) {
-      removeRoleMutation.mutate({ id: u.id, roles: remaining });
-    }
+    void confirmDialog({
+      title: `Remove the ${r} role from ${nameOf(u)}?`,
+      confirmLabel: 'Remove role',
+      tone: 'danger',
+    }).then((ok) => ok && removeRoleMutation.mutate({ id: u.id, roles: remaining }));
+  };
+
+  const handleToggleActive = async (u: User) => {
+    const activate = !u.isActive;
+    const ok = await confirmDialog(
+      activate
+        ? { title: `Activate ${nameOf(u)}?`, message: 'They will be able to sign in again.', confirmLabel: 'Activate' }
+        : {
+            title: `Deactivate ${nameOf(u)}?`,
+            message: 'They will be signed out and cannot sign in until you activate the account again.',
+            confirmLabel: 'Deactivate',
+            tone: 'danger',
+          }
+    );
+    if (ok) toggleStatusMutation.mutate({ id: u.id, isActive: activate });
+  };
+
+  const roleChipClass = (r: string) =>
+    r === 'HOD' ? 'bg-purple-100 text-purple-800' : r === 'Teacher' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700';
+
+  const renderRoleChips = (row: User) => (
+    <div className="flex flex-wrap gap-1">
+      {row.roles?.map((r) => (
+        <span key={r} className={`inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold ${roleChipClass(r)}`}>
+          {r}
+          {(row.roles?.length ?? 0) > 1 && (
+            <button
+              type="button"
+              onClick={() => handleRemoveRole(row, r)}
+              disabled={removeRoleMutation.isPending}
+              className="ml-1 rounded p-0.5 hover:bg-black/10 disabled:opacity-50"
+              title={`Remove the ${r} role`}
+              aria-label={`Remove the ${r} role from ${nameOf(row)}`}
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </span>
+      ))}
+    </div>
+  );
+
+  const renderStatus = (row: User) => (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+        row.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+      }`}
+    >
+      {row.isActive ? <CheckCircle className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
+      {row.isActive ? 'Active' : 'Deactivated'}
+    </span>
+  );
+
+  const renderActions = (row: User) => {
+    const isSelf = row.id === currentUser?.id;
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => handleOpenEditRoles(row)}
+          className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+        >
+          <Shield className="h-3.5 w-3.5" />
+          Roles
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setResetModalUser(row);
+            setNewPassword('TempPass@123');
+          }}
+          className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+        >
+          <Key className="h-3.5 w-3.5" />
+          Reset password
+        </button>
+        {!isSelf && (
+          <button
+            type="button"
+            onClick={() => handleToggleActive(row)}
+            disabled={toggleStatusMutation.isPending}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50 ${
+              row.isActive ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+            }`}
+          >
+            <Power className="h-3.5 w-3.5" />
+            {row.isActive ? 'Deactivate' : 'Activate'}
+          </button>
+        )}
+        {!isSelf && (
+          <button
+            type="button"
+            onClick={() => setDeleteUserTarget(row)}
+            className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete
+          </button>
+        )}
+      </div>
+    );
   };
 
   const handleOpenEditRoles = (user: User) => {
@@ -156,101 +278,38 @@ export const UsersPage: React.FC = () => {
 
   const columns = [
     {
-      header: 'Full Name & Email',
+      header: 'Name & email',
       accessor: (row: User) => (
         <div>
-          <p className="font-semibold text-slate-900">{row.fullName || `${row.firstName} ${row.lastName}`}</p>
-          <p className="text-xs text-slate-500 font-mono">{row.email}</p>
+          <p className="font-semibold text-slate-900">
+            {nameOf(row)}
+            {row.id === currentUser?.id && <span className="ml-1.5 text-xs font-normal text-slate-500">(you)</span>}
+          </p>
+          <p className="text-xs text-slate-500 font-mono break-all">{row.email}</p>
         </div>
       ),
     },
-    {
-      header: 'Assigned Roles',
-      accessor: (row: User) => (
-        <div className="flex flex-wrap gap-1">
-          {row.roles?.map((r) => (
-            <span
-              key={r}
-              className={`inline-flex items-center rounded px-2 py-0.5 text-[10px] font-bold ${
-                r === 'HOD'
-                  ? 'bg-purple-100 text-purple-800'
-                  : r === 'Teacher'
-                  ? 'bg-blue-100 text-blue-800'
-                  : 'bg-slate-100 text-slate-700'
-              }`}
-            >
-              {r}
-              {(row.roles?.length ?? 0) > 1 && (
-                <button
-                  type="button"
-                  onClick={() => handleRemoveRole(row, r)}
-                  disabled={removeRoleMutation.isPending}
-                  className="ml-1 rounded hover:bg-black/10 disabled:opacity-50"
-                  title={`Remove the ${r} role`}
-                  aria-label={`Remove the ${r} role from ${nameOf(row)}`}
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              )}
-            </span>
-          ))}
-        </div>
-      ),
-    },
-    {
-      header: 'Account Status',
-      accessor: (row: User) => (
-        <button
-          onClick={() => toggleStatusMutation.mutate({ id: row.id, isActive: !row.isActive })}
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition-colors ${
-            row.isActive
-              ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-              : 'bg-rose-100 text-rose-800 hover:bg-rose-200'
-          }`}
-          title="Click to toggle active status"
-        >
-          {row.isActive ? <CheckCircle className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
-          {row.isActive ? 'Active' : 'Deactivated'}
-        </button>
-      ),
-    },
-    {
-      header: 'Security Actions',
-      accessor: (row: User) => (
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => handleOpenEditRoles(row)}
-            className="inline-flex items-center gap-1 rounded bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-            title="Edit roles assigned to this account"
-          >
-            <Shield className="h-3 w-3" />
-            Roles
-          </button>
-          <button
-            onClick={() => {
-              setResetModalUser(row);
-              setNewPassword('TempPass@123');
-            }}
-            className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-            title="Reset password for this user"
-          >
-            <Key className="h-3 w-3" />
-            Reset Key
-          </button>
-          {row.id !== currentUser?.id && (
-            <button
-              onClick={() => setDeleteUserTarget(row)}
-              className="inline-flex items-center gap-1 rounded bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-              title="Delete this account"
-            >
-              <Trash2 className="h-3 w-3" />
-              Delete
-            </button>
-          )}
-        </div>
-      ),
-    },
+    { header: 'Roles', accessor: renderRoleChips },
+    { header: 'Status', accessor: renderStatus },
+    { header: 'Actions', accessor: renderActions },
   ];
+
+  const renderMobileCard = (row: User) => (
+    <div className="space-y-2.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-semibold text-slate-900">
+            {nameOf(row)}
+            {row.id === currentUser?.id && <span className="ml-1.5 text-xs font-normal text-slate-500">(you)</span>}
+          </p>
+          <p className="text-xs text-slate-500 font-mono break-all">{row.email}</p>
+        </div>
+        {renderStatus(row)}
+      </div>
+      {renderRoleChips(row)}
+      {renderActions(row)}
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -259,11 +318,12 @@ export const UsersPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Staff & Roles Management</h1>
           <p className="text-sm text-slate-500">
-            Enterprise RBAC governance, administrative credentials, role delegation and security locks
+            Create staff accounts, change roles, reset passwords and turn accounts on or off
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={() => refetch()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
@@ -275,18 +335,18 @@ export const UsersPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" />
-            Create Staff User
+            Create account
           </button>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="relative w-full max-w-md">
+        <div className="relative w-full md:max-w-md">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search by staff full name or email address..."
+            placeholder="Search by name or email"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -298,8 +358,9 @@ export const UsersPage: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <Filter className="h-4 w-4 text-slate-400" />
-          <span className="text-xs font-semibold text-slate-600">Filter Role:</span>
+          <label htmlFor="users-role-filter" className="text-xs font-semibold text-slate-600">Role:</label>
           <select
+            id="users-role-filter"
             value={roleFilter}
             onChange={(e) => {
               setRoleFilter(e.target.value);
@@ -322,16 +383,25 @@ export const UsersPage: React.FC = () => {
         page={page}
         totalPages={data?.totalPages || 1}
         onPageChange={setPage}
+        mobileCard={renderMobileCard}
+        emptyMessage="No accounts match your search."
       />
 
       {/* Create User Modal */}
       <Modal
         isOpen={isAddUserModalOpen}
         onClose={() => setIsAddUserModalOpen(false)}
-        title="Create System User Account"
+        title="Create account"
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-800">
+            Adding a teacher? Use{' '}
+            <Link to="/teachers" className="font-semibold underline" onClick={() => setIsAddUserModalOpen(false)}>
+              Teachers &amp; Staff
+            </Link>{' '}
+            instead, so they also get a teacher profile and can be given classes.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700">First Name *</label>
               <input
@@ -365,7 +435,7 @@ export const UsersPage: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700">Initial Role *</label>
               <select
@@ -426,10 +496,10 @@ export const UsersPage: React.FC = () => {
         >
           <div className="space-y-4">
             <p className="text-xs text-slate-500">
-              Select or deselect the RBAC security roles assigned to this account. Each role grants distinct portal privileges:
+              Choose what this person can do. HOD can manage the whole college; Teacher can mark attendance and enter marks for their classes.
             </p>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {ALL_ROLES.map((r) => {
                 const isSelected = selectedRoles.includes(r);
                 return (
@@ -519,19 +589,16 @@ export const UsersPage: React.FC = () => {
         <Modal
           isOpen={!!resetModalUser}
           onClose={() => setResetModalUser(null)}
-          title={`Reset Credentials: ${resetModalUser.fullName || resetModalUser.email}`}
+          title={`Reset password: ${nameOf(resetModalUser)}`}
         >
           <div className="space-y-4">
             <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-              <p className="font-semibold">Security Notice</p>
-              <p className="mt-0.5">
-                Resetting this password will immediately invalidate previous credentials for{' '}
-                <span className="font-mono font-bold">{resetModalUser.email}</span>.
-              </p>
+              The old password for <span className="font-mono font-bold break-all">{resetModalUser.email}</span> stops
+              working straight away. Share the new one with the person; they can change it after signing in.
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700">New Temporary Password *</label>
+              <label className="block text-xs font-semibold text-slate-700">New password *</label>
               <input
                 type="text"
                 value={newPassword}
@@ -560,7 +627,7 @@ export const UsersPage: React.FC = () => {
                 }
                 className="rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
               >
-                {resetPasswordMutation.isPending ? 'Resetting...' : 'Confirm Reset Password'}
+                {resetPasswordMutation.isPending ? 'Resetting...' : 'Reset password'}
               </button>
             </div>
           </div>

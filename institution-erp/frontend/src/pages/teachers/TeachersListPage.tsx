@@ -136,7 +136,7 @@ export const TeachersListPage: React.FC = () => {
       setNewSpecialization('');
       if (res.credentialSlip) {
         setCredentialModal({
-          title: 'Faculty Enrolled — Credential Slip',
+          title: 'Teacher added: login details',
           fullName: res.credentialSlip.fullName,
           role: 'Teacher',
           identifier: res.credentialSlip.identifier,
@@ -164,7 +164,7 @@ export const TeachersListPage: React.FC = () => {
       setCustomResetPassword('');
       if (res.credentialSlip) {
         setCredentialModal({
-          title: 'Faculty Password Reset — Credential Slip',
+          title: 'Password reset: new login details',
           fullName: res.credentialSlip.fullName,
           role: 'Teacher',
           identifier: res.credentialSlip.identifier,
@@ -175,7 +175,7 @@ export const TeachersListPage: React.FC = () => {
         });
       } else {
         setCredentialModal({
-          title: 'Faculty Password Reset — Credential Slip',
+          title: 'Password reset: new login details',
           fullName: teacherName,
           role: 'Teacher',
           identifier: teacherCode,
