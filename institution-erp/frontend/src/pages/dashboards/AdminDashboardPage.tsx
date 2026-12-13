@@ -2,7 +2,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Line, Bar, Doughnut } from 'react-chartjs-2';
 import '../../utils/chartSetup';
-import { dashboardApi } from '../../api/endpoints';
+import { academicApi, dashboardApi } from '../../api/endpoints';
 import StatCard from '../../components/ui/StatCard';
 import { Skeleton, SkeletonStatCard, SkeletonChart, SkeletonTable } from '../../components/common/Skeleton';
 import {
@@ -22,8 +22,10 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { formatINR, plural } from '../../utils/format';
+import { classOptionLabel, formatINR, naturalCompare, plural, sortClasses } from '../../utils/format';
 export const AdminDashboardPage: React.FC = () => {
+  // The strength chart only carries class names; the class list adds departments and the natural order.
+  const { data: classList } = useQuery({ queryKey: ['classes-list'], queryFn: academicApi.getClasses, staleTime: 60_000 });
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['admin-dashboard'],
     queryFn: dashboardApi.getAdmin,
@@ -121,8 +123,19 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   // Class wise strength (Doughnut chart as specified in prompt section 5.9)
-  const classLabels = data.classWiseStrength?.map((c) => c.className) || [];
-  const classCounts = data.classWiseStrength?.map((c) => c.studentCount) || [];
+  const orderedClasses = sortClasses(classList ?? []);
+  const rankOf = (name: string) => {
+    const i = orderedClasses.findIndex((c) => c.fullName === name);
+    return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  const strength = [...(data.classWiseStrength ?? [])].sort(
+    (a, b) => rankOf(a.className) - rankOf(b.className) || naturalCompare(a.className, b.className)
+  );
+  const classLabels = strength.map((c) => {
+    const cls = orderedClasses.find((x) => x.fullName === c.className);
+    return cls ? classOptionLabel(cls) : c.className;
+  });
+  const classCounts = strength.map((c) => c.studentCount);
   const doughnutColors = [
     '#6366f1',
     '#06b6d4',

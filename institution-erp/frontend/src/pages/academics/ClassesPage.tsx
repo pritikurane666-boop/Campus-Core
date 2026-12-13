@@ -28,7 +28,7 @@ import {
 import { useAuth } from '../../store/authContext';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { sortByRoll, sortClasses, plural } from '../../utils/format';
+import { sortByRoll, sortClasses, classOptionLabel, plural } from '../../utils/format';
 
 export const ClassesPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -403,7 +403,7 @@ export const ClassesPage: React.FC = () => {
     if (!selectedClass) return;
     const classId = selectedClass.id;
     const ok = await confirmDialog({
-      title: `Remove "${subjectName}" from ${selectedClass.fullName}?`,
+      title: `Remove "${subjectName}" from ${classOptionLabel(selectedClass)}?`,
       message: 'The subject will no longer be taught in this class.',
       confirmLabel: 'Remove subject',
       tone: 'danger',
@@ -492,8 +492,8 @@ export const ClassesPage: React.FC = () => {
                     </span>
                   )}
                 </div>
-                <p className="font-bold text-slate-900 truncate text-xs leading-tight">
-                  {cls.classTeacherName || <span className="text-amber-700 font-semibold italic">Not Allotted</span>}
+                <p className="font-bold text-slate-900 break-words text-xs leading-tight">
+                  {cls.classTeacherName || <span className="text-amber-700 font-semibold">No class teacher</span>}
                 </p>
               </div>
             </div>
@@ -510,23 +510,23 @@ export const ClassesPage: React.FC = () => {
                     : 'bg-amber-500 text-white border-amber-500 hover:bg-amber-600'
                   }`}
               >
-                {cls.classTeacherName ? 'Change' : '+ Allot'}
+                {cls.classTeacherName ? 'Change' : 'Assign'}
               </button>
             )}
           </div>
 
           <div className="mt-3.5 rounded-xl bg-slate-50 p-3.5 text-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-              <div>
-                <span className="text-[11px] font-medium text-slate-400">Enrolled</span>
+            <div className="grid grid-cols-3 gap-2 pb-2 border-b border-slate-200/60">
+              <div className="min-w-0">
+                <span className="block text-[11px] font-medium text-slate-400">Enrolled</span>
                 <p className="font-bold text-slate-900 text-sm">{plural(cls.studentCount, 'Student')}</p>
               </div>
-              <div className="text-center">
-                <span className="text-[11px] font-medium text-slate-400">Syllabus</span>
+              <div className="min-w-0 text-center">
+                <span className="block text-[11px] font-medium text-slate-400">Syllabus</span>
                 <p className="font-bold text-slate-700 text-sm">{plural(cls.subjectCount ?? 0, 'Subject')}</p>
               </div>
-              <div className="text-right">
-                <span className="text-[11px] font-medium text-slate-400">Class Capacity</span>
+              <div className="min-w-0 text-right">
+                <span className="block text-[11px] font-medium text-slate-400">Capacity</span>
                 <p className="font-bold text-slate-700 text-sm">{cls.capacity} Seats</p>
               </div>
             </div>
@@ -595,7 +595,7 @@ export const ClassesPage: React.FC = () => {
               aria-label={`Delete ${cls.fullName}`}
               onClick={(e) => {
                 e.stopPropagation();
-                handleDeleteClass(cls.id, cls.fullName);
+                handleDeleteClass(cls.id, classOptionLabel(cls));
               }}
               className="inline-flex items-center justify-center rounded-lg bg-slate-50 px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition"
             >
@@ -981,7 +981,7 @@ export const ClassesPage: React.FC = () => {
                         }`}
                     >
                       <UserCheck className={`h-3.5 w-3.5 ${selectedClass.classTeacherName ? 'text-indigo-600' : 'text-amber-600'}`} />
-                      <span>Class Teacher: <strong>{selectedClass.classTeacherName || 'Not Allotted'}</strong></span>
+                      <span>Class Teacher: <strong>{selectedClass.classTeacherName || 'No class teacher'}</strong></span>
                       {selectedClass.classTeacherEmployeeCode && (
                         <span className="font-mono text-[10px] text-indigo-600 font-bold">({selectedClass.classTeacherEmployeeCode})</span>
                       )}
@@ -990,7 +990,7 @@ export const ClassesPage: React.FC = () => {
                   ) : (
                     <span className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-900 shadow-sm">
                       <UserCheck className="h-3.5 w-3.5 text-indigo-600" />
-                      <span>Class Teacher: <strong>{selectedClass.classTeacherName || 'Not Allotted'}</strong></span>
+                      <span>Class Teacher: <strong>{selectedClass.classTeacherName || 'No class teacher'}</strong></span>
                     </span>
                   )}
 
@@ -1453,10 +1453,10 @@ export const ClassesPage: React.FC = () => {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Designated Teachers for this Subject (Optional)
-              </label>
+            <fieldset>
+              <legend className="block text-xs font-semibold text-slate-700">
+                Teachers who teach this subject (optional)
+              </legend>
               <div className="mt-1 max-h-36 overflow-y-auto rounded-lg border border-slate-300 p-2 space-y-1.5 bg-slate-50/50">
                 {teachers && teachers.length > 0 ? (
                   teachers.map((t) => {
@@ -1473,6 +1473,7 @@ export const ClassesPage: React.FC = () => {
                               setNewSubTeacherIds(newSubTeacherIds.filter((id) => id !== t.id));
                             }
                           }}
+                          aria-label={`${t.fullName}${t.specialization ? `, ${t.specialization}` : ''} teaches this subject`}
                           className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                         />
                         <span className="font-medium text-slate-800">{t.fullName}</span>
@@ -1486,9 +1487,9 @@ export const ClassesPage: React.FC = () => {
                 )}
               </div>
               <p className="mt-1 text-[10px] text-slate-400">
-                A single subject can have multiple teachers.
+                Tick every teacher who teaches it; a subject can have more than one.
               </p>
-            </div>
+            </fieldset>
 
             <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
               <button
@@ -1540,7 +1541,7 @@ export const ClassesPage: React.FC = () => {
                     {allotTargetClass.classTeacherName ? (
                       allotTargetClass.classTeacherName
                     ) : (
-                      <span className="text-amber-600 font-semibold italic">Not Allotted</span>
+                      <span className="text-amber-600 font-semibold">No class teacher</span>
                     )}
                   </p>
                   {allotTargetClass.classTeacherEmployeeCode && (

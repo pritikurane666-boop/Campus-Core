@@ -156,7 +156,7 @@ const StudentsView: React.FC = () => {
     queryFn: () => attendanceApi.getOverview(date),
   });
   // The overview has no department; the class list does, so labels read "FY - A · Computer Science".
-  const { data: classList } = useQuery({ queryKey: ['classes'], queryFn: academicApi.getClasses, staleTime: 60_000 });
+  const { data: classList } = useQuery({ queryKey: ['classes-list'], queryFn: academicApi.getClasses, staleTime: 60_000 });
   const labelOf = (c: ClassAttendanceOverview) => {
     const full = classList?.find((x) => x.id === c.classRoomId);
     return full ? classOptionLabel(full) : c.className;
