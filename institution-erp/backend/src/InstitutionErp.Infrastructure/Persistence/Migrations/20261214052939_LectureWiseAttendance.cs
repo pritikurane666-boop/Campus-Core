@@ -11,13 +11,9 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropIndex(
-                name: "ix_attendances_class_room_id_date",
-                table: "attendances");
-
-            migrationBuilder.DropIndex(
-                name: "ix_attendances_student_id_date",
-                table: "attendances");
+            // Older databases never got the class/date index, so drop only what exists.
+            migrationBuilder.Sql("DROP INDEX IF EXISTS ix_attendances_class_room_id_date;");
+            migrationBuilder.Sql("DROP INDEX IF EXISTS ix_attendances_student_id_date;");
 
             migrationBuilder.AddColumn<int>(
                 name: "period_number",
