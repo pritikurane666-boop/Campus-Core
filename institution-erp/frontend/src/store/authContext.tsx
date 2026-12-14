@@ -19,6 +19,8 @@ interface AuthContextType {
   /** Clears a pending challenge (e.g., user goes back to login) */
   clearPendingOtp: () => void;
   clearPendingTotp: () => void;
+  /** Re-reads the signed-in account's roles from the server (new tokens); returns false if it could not. */
+  refreshSession: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -134,6 +136,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const refreshSession = async () => {
+    const accessToken = localStorage.getItem('erp_access_token');
+    const refreshToken = localStorage.getItem('erp_refresh_token');
+    if (!accessToken || !refreshToken) return false;
+    try {
+      const res = await authApi.refresh(accessToken, refreshToken);
+      setAuthFromResponse(res);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const hasRole = (roles: UserRole | UserRole[]) => {
     if (!user) return false;
     const required = Array.isArray(roles) ? roles : [roles];
@@ -165,6 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthFromResponse,
         clearPendingOtp,
         clearPendingTotp,
+        refreshSession,
       }}
     >
       {children}

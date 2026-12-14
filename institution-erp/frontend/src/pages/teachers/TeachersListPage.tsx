@@ -11,7 +11,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { todayISO, sortClasses, classOptionLabel } from '../../utils/format';
+import { classWithDepartment, todayISO, sortClasses, classOptionLabel } from '../../utils/format';
 export const TeachersListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -48,6 +48,7 @@ export const TeachersListPage: React.FC = () => {
   const [isClassTeacher, setIsClassTeacher] = useState(false);
 
   // Form states for teacher creation
+  const [attemptedCreate, setAttemptedCreate] = useState(false);
   const [newFirstName, setNewFirstName] = useState('');
   const [newLastName, setNewLastName] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -222,6 +223,15 @@ export const TeachersListPage: React.FC = () => {
     },
   });
 
+  const createErrors = {
+    firstName: newFirstName.trim() ? '' : 'Enter the first name.',
+    lastName: newLastName.trim() ? '' : 'Enter the last name.',
+    email: !newEmail.trim() ? 'Enter an email address.' : /^\S+@\S+\.\S+$/.test(newEmail.trim()) ? '' : 'Enter a valid email address, like name@college.edu.',
+  };
+  const createInvalid = Boolean(createErrors.firstName || createErrors.lastName || createErrors.email);
+  const createError = (msg: string) =>
+    attemptedCreate && msg ? <p role="alert" className="mt-1 text-[11px] font-medium text-rose-600">{msg}</p> : null;
+
   return (
     <div className="space-y-6">
       {/* Top Banner */}
@@ -253,7 +263,7 @@ export const TeachersListPage: React.FC = () => {
           </div>
           {activeTab === 'directory' && (
             <button
-              onClick={() => setIsCreateModalOpen(true)}
+              onClick={() => { setAttemptedCreate(false); setIsCreateModalOpen(true); }}
               className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
             >
               <Plus className="h-4 w-4" />
@@ -388,7 +398,7 @@ export const TeachersListPage: React.FC = () => {
                             }`}
                             title={a.isClassTeacher ? 'Class Teacher' : 'Subject Teacher'}
                           >
-                            <span>{a.className} ({a.subjectName}) {a.isClassTeacher && '★ CT'}</span>
+                            <span>{classWithDepartment(a.className, a.classDepartmentName)} ({a.subjectName}) {a.isClassTeacher && '★ CT'}</span>
                             <button aria-label={`Deallocate ${a.className} (${a.subjectName})`}
                               type="button"
                               disabled={deallocateMutation.isPending}
@@ -565,7 +575,7 @@ export const TeachersListPage: React.FC = () => {
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-900">{a.className}</span>
+                            <span className="font-bold text-slate-900">{classWithDepartment(a.className, a.classDepartmentName)}</span>
                             <span className="font-medium text-slate-600">&bull; {a.subjectName}</span>
                             {a.isClassTeacher && (
                               <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
@@ -700,6 +710,7 @@ export const TeachersListPage: React.FC = () => {
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 placeholder="e.g. Sarah"
               />
+              {createError(createErrors.firstName)}
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700">Last Name *</label>
@@ -710,6 +721,7 @@ export const TeachersListPage: React.FC = () => {
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 placeholder="e.g. Jenkins"
               />
+              {createError(createErrors.lastName)}
             </div>
           </div>
 
@@ -723,6 +735,7 @@ export const TeachersListPage: React.FC = () => {
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 placeholder="sjenkins@institution.edu"
               />
+              {createError(createErrors.email)}
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700">Phone Number</label>
@@ -781,7 +794,7 @@ export const TeachersListPage: React.FC = () => {
               placeholder="Leave blank to create one"
             />
             <p className="mt-1 text-[11px] text-slate-500">
-              If left blank, the password is the first three letters of the first name followed by $123 (e.g.{' '}
+              If left blank, the password is the first three letters of the first name, in lowercase, followed by $123 (e.g.{' '}
               <span className="font-mono font-semibold text-indigo-600">sar$123</span> for Sarah).
             </p>
           </div>
@@ -796,8 +809,10 @@ export const TeachersListPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={!newFirstName || !newLastName || !newEmail || createTeacherMutation.isPending}
-              onClick={() =>
+              disabled={createTeacherMutation.isPending}
+              onClick={() => {
+                setAttemptedCreate(true);
+                if (createInvalid) return;
                 createTeacherMutation.mutate({
                   firstName: newFirstName,
                   lastName: newLastName,
@@ -808,8 +823,8 @@ export const TeachersListPage: React.FC = () => {
                   specialization: newSpecialization || 'General',
                   // Calendar date at UTC midnight so it is stored as the day picked, whatever the time zone.
                   joiningDate: `${newJoiningDate || todayISO()}T00:00:00Z`,
-                })
-              }
+                });
+              }}
               className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
               Create Faculty Member
@@ -847,7 +862,7 @@ export const TeachersListPage: React.FC = () => {
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                If left blank, the password becomes the first three letters of the first name followed by $123 (e.g.{' '}
+                If left blank, the password becomes the first three letters of the first name, in lowercase, followed by $123 (e.g.{' '}
                 <span className="font-mono font-semibold text-indigo-600">sar$123</span> for Sarah).
               </p>
             </div>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { documentTypeLabel, fileKind } from '../../utils/format';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { admissionsApi } from '../../api/endpoints';
 import { Admission } from '../../types';
@@ -331,7 +332,7 @@ export const AdmissionsQueuePage: React.FC = () => {
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition shrink-0"
                 >
                   <GraduationCap className="h-3.5 w-3.5" />
-                  <span>Open Student Portal</span>
+                  <span>Open Student Profile</span>
                 </button>
               </div>
             )}
@@ -428,13 +429,17 @@ export const AdmissionsQueuePage: React.FC = () => {
                       className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-2.5 text-xs"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-rose-100 dark:bg-rose-950 text-rose-600 font-bold text-[10px]">
-                          PDF
+                        <div className={`flex h-7 w-8 shrink-0 items-center justify-center rounded font-bold text-[10px] ${
+                          fileKind(doc.contentType, doc.fileName).isImage
+                            ? 'bg-sky-100 dark:bg-sky-950 text-sky-700'
+                            : 'bg-rose-100 dark:bg-rose-950 text-rose-600'
+                        }`}>
+                          {fileKind(doc.contentType, doc.fileName).label}
                         </div>
                         <div className="min-w-0">
                           <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">{doc.fileName}</p>
                           <p className="text-[10px] text-slate-400">
-                            {doc.documentType} {doc.fileSize ? `• ${(doc.fileSize / 1024).toFixed(0)} KB` : ''}
+                            {documentTypeLabel(doc.documentType)} {doc.fileSize ? `• ${(doc.fileSize / 1024).toFixed(0)} KB` : ''}
                           </p>
                         </div>
                       </div>

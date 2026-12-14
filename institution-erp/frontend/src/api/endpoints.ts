@@ -14,6 +14,9 @@ export const authApi = {
   resetPassword: (data: { email: string; token: string; newPassword: string }) =>
     apiClient.post('/auth/reset-password', data).then(r => r.data),
   getMe: () => apiClient.get<T.User>('/auth/me').then(r => r.data),
+  /** Swaps the current tokens for new ones that carry the account's present roles. */
+  refresh: (accessToken: string, refreshToken: string) =>
+    apiClient.post<T.AuthResponse>('/auth/refresh', { accessToken, refreshToken }).then(r => r.data),
 
   // ─── Email OTP ────────────────────────────────────────────────────────────
   verifyOtp: (data: { challengeId: string; code: string }) =>

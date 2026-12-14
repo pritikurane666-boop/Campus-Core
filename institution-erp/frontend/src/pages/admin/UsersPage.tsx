@@ -17,7 +17,7 @@ const ALL_ROLES = ['HOD', 'Teacher'];
 
 export const UsersPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, refreshSession } = useAuth();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -134,13 +134,22 @@ export const UsersPage: React.FC = () => {
     },
   });
 
+  // Changing your own roles invalidates your sign-in: swap it for a fresh one so the menus update without signing out.
+  const refreshOwnSession = async (what: string) => {
+    const ok = await refreshSession();
+    if (ok) toast.success(`${what} Your session was refreshed, so the menus now match your new roles.`);
+    else toast.error(`${what} Please sign out and sign in again to see the menus for your new roles.`);
+  };
+
   const updateRolesMutation = useMutation({
     mutationFn: ({ id, roles }: { id: string; roles: string[] }) =>
       adminApi.updateUserRoles(id, roles),
-    onSuccess: () => {
-      invalidateAccountViews();
+    onSuccess: async (_res, vars) => {
       setEditRolesUser(null);
-      toast.success('Roles updated.');
+      // Swap the tokens before anything refetches with the old one (two refreshes at once would look like token theft).
+      if (vars.id === currentUser?.id) await refreshOwnSession('Your roles were updated.');
+      else toast.success('Roles updated.');
+      invalidateAccountViews();
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -151,9 +160,10 @@ export const UsersPage: React.FC = () => {
   const removeRoleMutation = useMutation({
     mutationFn: ({ id, roles }: { id: string; roles: string[] }) =>
       adminApi.updateUserRoles(id, roles),
-    onSuccess: () => {
+    onSuccess: async (_res, vars) => {
+      if (vars.id === currentUser?.id) await refreshOwnSession('Role removed.');
+      else toast.success('Role removed.');
       invalidateAccountViews();
-      toast.success('Role removed.');
     },
     onError: (err: any) => {
       toast.error(getErrorMessage(err));
@@ -533,7 +543,7 @@ export const UsersPage: React.FC = () => {
             </div>
           </div>
           <p id="new-user-password-help" className="-mt-2 text-[11px] text-slate-500">
-            If left blank, the password is the first three letters of the first name followed by $123 (e.g.{' '}
+            If left blank, the password is the first three letters of the first name, in lowercase, followed by $123 (e.g.{' '}
             <span className="font-mono font-semibold text-indigo-600">{standardPassword(firstName || 'Sarah')}</span>
             {firstName ? '' : ' for Sarah'}). You will see the login details after the account is created; they must
             change the password when they first sign in.

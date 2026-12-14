@@ -11,7 +11,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { formatDate, todayISO, sortByRoll, sortClasses, classOptionLabel } from '../../utils/format';
+import { classWithDepartment, formatDate, todayISO, sortByRoll, sortClasses, classOptionLabel } from '../../utils/format';
 export const StudentsListPage: React.FC = () => {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('HOD');
@@ -73,6 +73,7 @@ export const StudentsListPage: React.FC = () => {
   };
 
   // Form states for Add Student
+  const [attemptedEnroll, setAttemptedEnroll] = useState(false);
   const [newFirstName, setNewFirstName] = useState('');
   const [newLastName, setNewLastName] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -308,7 +309,7 @@ export const StudentsListPage: React.FC = () => {
       header: 'Class / Section',
       accessor: (row: Student) => (
         <span className="rounded bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">
-          {row.className}
+          {classWithDepartment(row.className, row.classDepartmentName)}
         </span>
       ),
     },
@@ -422,12 +423,22 @@ export const StudentsListPage: React.FC = () => {
     },
   ];
 
+  const missingEnrollFields = [
+    !newFirstName.trim() && 'first name',
+    !newLastName.trim() && 'last name',
+    !newEmail.trim() && 'email',
+    !newClassId && 'class',
+    !newRollNumber.trim() && 'roll number',
+    !newDob && 'date of birth',
+    !newGender && 'gender',
+  ].filter(Boolean) as string[];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {isTeacher && !isAdmin ? 'Student Portal' : 'Student Directory'}
+            {isTeacher && !isAdmin ? 'My Students' : 'Student Directory'}
           </h1>
           <p className="text-sm text-slate-500">
             {isTeacher && !isAdmin
@@ -446,7 +457,7 @@ export const StudentsListPage: React.FC = () => {
           </button>
           {isAdmin && (
             <button
-              onClick={() => setIsAddModalOpen(true)}
+              onClick={() => { setAttemptedEnroll(false); setIsAddModalOpen(true); }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
             >
               <Plus className="h-4 w-4" />
@@ -554,7 +565,7 @@ export const StudentsListPage: React.FC = () => {
                             Roll #{student.rollNumber}
                           </span>
                           <span className="rounded bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">
-                            {student.className}
+                            {classWithDepartment(student.className, student.classDepartmentName)}
                           </span>
                         </div>
                         <span
@@ -705,7 +716,7 @@ export const StudentsListPage: React.FC = () => {
         <Modal
           isOpen={!!selectedStudent}
           onClose={() => setSelectedStudent(null)}
-          title={isTeacher && !isAdmin ? `Student Portal — Profile: ${selectedStudent.fullName}` : `Student Profile: ${selectedStudent.fullName}`}
+          title={isTeacher && !isAdmin ? `Student Profile: ${selectedStudent.fullName}` : `Student Profile: ${selectedStudent.fullName}`}
           size="lg"
         >
           <div className="space-y-5">
@@ -722,7 +733,7 @@ export const StudentsListPage: React.FC = () => {
                   </p>
                   <p className="text-xs text-slate-600">
                     Roll No: <span className="font-semibold">{selectedStudent.rollNumber}</span> • Class:{' '}
-                    <span className="font-semibold">{selectedStudent.className}</span>
+                    <span className="font-semibold">{classWithDepartment(selectedStudent.className, selectedStudent.classDepartmentName)}</span>
                   </p>
                 </div>
               </div>
@@ -972,7 +983,7 @@ export const StudentsListPage: React.FC = () => {
                   className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  If left blank, the password is the first three letters of the first name followed by @123 (e.g.{' '}
+                  If left blank, the password is the first three letters of the first name, in lowercase, followed by @123 (e.g.{' '}
                   <span className="font-mono font-semibold text-indigo-600">ali@123</span> for Alice).
                 </p>
               </div>
@@ -1069,6 +1080,12 @@ export const StudentsListPage: React.FC = () => {
               </div>
             </div>
 
+            {attemptedEnroll && missingEnrollFields.length > 0 && (
+              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                Still needed: {missingEnrollFields.join(', ')}.
+              </p>
+            )}
+
             <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
               <button
                 type="button"
@@ -1079,17 +1096,10 @@ export const StudentsListPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={
-                  !newFirstName ||
-                  !newLastName ||
-                  !newEmail ||
-                  !newRollNumber ||
-                  !newClassId ||
-                  !newGender ||
-                  !newDob ||
-                  createMutation.isPending
-                }
-                onClick={() =>
+                disabled={createMutation.isPending}
+                onClick={() => {
+                  setAttemptedEnroll(true);
+                  if (missingEnrollFields.length > 0) return;
                   createMutation.mutate({
                     firstName: newFirstName,
                     lastName: newLastName,
@@ -1107,8 +1117,8 @@ export const StudentsListPage: React.FC = () => {
                     guardianPhone: newGuardianPhone || undefined,
                     guardianEmail: newGuardianEmail || undefined,
                     guardianRelation: 'Parent',
-                  })
-                }
+                  });
+                }}
                 className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 {createMutation.isPending ? 'Enrolling...' : 'Enroll & Create Account'}
@@ -1372,7 +1382,7 @@ export const StudentsListPage: React.FC = () => {
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                If left blank, the password becomes the first three letters of the first name followed by @123 (e.g.{' '}
+                If left blank, the password becomes the first three letters of the first name, in lowercase, followed by @123 (e.g.{' '}
                 <span className="font-mono font-semibold text-indigo-600">ali@123</span> for Alice).
               </p>
             </div>

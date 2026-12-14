@@ -171,7 +171,7 @@ export const TeacherDashboardPage: React.FC = () => {
             className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-sm transition"
           >
             <Users className="mr-1.5 h-4 w-4 text-indigo-600" />
-            Student Portal
+            My Students
           </Link>
         </div>
       </div>

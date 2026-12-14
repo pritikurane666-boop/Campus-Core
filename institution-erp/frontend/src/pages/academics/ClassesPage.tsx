@@ -1369,10 +1369,10 @@ export const ClassesPage: React.FC = () => {
                                     navigate(`/portal?studentId=${st.id}`);
                                   }}
                                   className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition shadow-sm group"
-                                  title={`Redirect to Student Portal for ${st.fullName}`}
+                                  title={`Open the profile of ${st.fullName}`}
                                 >
                                   <GraduationCap className="h-3.5 w-3.5" />
-                                  <span>Student Portal</span>
+                                  <span>Student Profile</span>
                                   <ExternalLink className="h-3 w-3 opacity-60 group-hover:opacity-100" />
                                 </button>
                               </td>

@@ -40,7 +40,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       show: true,
     },
     {
-      title: 'Student Portal',
+      title: isTeacher && !isHod ? 'My Students' : 'Student Directory',
       path: '/portal',
       icon: HeartHandshake,
       show: !isStudent && (isHod || isTeacher),

@@ -141,3 +141,21 @@ export const noticeAudienceLabel = (n: {
   if (n.audience === 'SpecificClass' || n.targetClassName) return cls ? `Class: ${cls}` : NOTICE_AUDIENCE_NAMES.SpecificClass;
   return NOTICE_AUDIENCE_NAMES[n.audience] ?? n.audience;
 };
+
+/** "IdentityProof" → "Identity proof", "PreviousMarksheet" → "Previous marksheet". */
+export const documentTypeLabel = (code?: string | null) => {
+  if (!code) return 'Document';
+  const text = code.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+/** Short badge for an uploaded file, from its real content type (falling back to the file name). */
+export const fileKind = (contentType?: string | null, fileName?: string | null): { label: string; isImage: boolean } => {
+  const ct = (contentType ?? '').toLowerCase();
+  const ext = (fileName ?? '').split('.').pop()?.toLowerCase() ?? '';
+  if (ct === 'application/pdf' || ext === 'pdf') return { label: 'PDF', isImage: false };
+  if (ct === 'image/png' || ext === 'png') return { label: 'PNG', isImage: true };
+  if (ct === 'image/jpeg' || ct === 'image/jpg' || ext === 'jpg' || ext === 'jpeg') return { label: 'JPG', isImage: true };
+  if (ct.startsWith('image/')) return { label: ct.slice(6).toUpperCase().slice(0, 4), isImage: true };
+  return { label: ext ? ext.toUpperCase().slice(0, 4) : 'FILE', isImage: false };
+};

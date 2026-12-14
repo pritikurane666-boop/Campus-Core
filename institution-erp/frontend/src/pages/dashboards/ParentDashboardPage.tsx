@@ -38,7 +38,7 @@ import {
 import { useAuth } from '../../store/authContext';
 import { Student, StudentExamResult, TimetableEntry, Notice } from '../../types';
 
-import { noticeAudienceLabel, formatDate, formatTime, sortClasses, formatINR } from '../../utils/format';
+import { classWithDepartment, noticeAudienceLabel, formatDate, formatTime, sortClasses, formatINR } from '../../utils/format';
 export const ParentDashboardPage: React.FC = () => {
   const { hasRole } = useAuth();
   const queryClient = useQueryClient();
@@ -356,7 +356,7 @@ export const ParentDashboardPage: React.FC = () => {
                           {child.fullName}
                         </h3>
                         <p className="text-xs text-slate-500 font-medium">
-                          {child.className} • Roll #{child.rollNumber}
+                          {classWithDepartment(child.className, child.classDepartmentName)} • Roll #{child.rollNumber}
                         </p>
                       </div>
                     </div>
@@ -460,7 +460,7 @@ export const ParentDashboardPage: React.FC = () => {
                             {student.lastName?.[0] || ''}
                           </div>
                           <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 truncate max-w-[120px]">
-                            {student.className || 'Unassigned'}
+                            {classWithDepartment(student.className, student.classDepartmentName) || 'Unassigned'}
                           </span>
                         </div>
 
@@ -658,7 +658,7 @@ export const ParentDashboardPage: React.FC = () => {
             </span>
             <span>•</span>
             <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-              {dashboardData.className}
+              {classWithDepartment(dashboardData.className, dashboardData.classDepartmentName)}
             </span>
           </div>
         </div>
@@ -702,7 +702,7 @@ export const ParentDashboardPage: React.FC = () => {
                   {dashboardData.studentName}
                 </h1>
                 <span className="rounded-md bg-indigo-500/30 px-2.5 py-0.5 text-xs font-semibold text-indigo-200 border border-indigo-400/30">
-                  {dashboardData.className}
+                  {classWithDepartment(dashboardData.className, dashboardData.classDepartmentName)}
                 </span>
                 <span className="rounded-md bg-white/10 px-2.5 py-0.5 text-xs font-mono font-medium text-slate-300 border border-white/15">
                   Roll: {dashboardData.rollNumber || 'N/A'}
@@ -1599,7 +1599,7 @@ export const ParentDashboardPage: React.FC = () => {
                           {t.roomNumber || 'Lecture Hall'}
                         </span>
                         <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-                          {dashboardData.className}
+                          {classWithDepartment(dashboardData.className, dashboardData.classDepartmentName)}
                         </span>
                       </div>
                     </div>
