@@ -382,7 +382,7 @@ export const ParentDashboardPage: React.FC = () => {
               <div>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Users className="h-5 w-5 text-indigo-600" />
-                  <span>{isTeacher && !isHod ? 'Class Students Portal' : 'Student Directory'}</span>
+                  <span>{isTeacher && !isHod ? 'Class Students Portal' : 'Student Portal'}</span>
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {isTeacher && !isHod
