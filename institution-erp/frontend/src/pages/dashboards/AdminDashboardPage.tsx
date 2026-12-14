@@ -456,7 +456,7 @@ export const AdminDashboardPage: React.FC = () => {
                     <td className="px-3 py-2.5 font-mono text-slate-500 dark:text-slate-400">{st.rollNumber}</td>
                     <td className="px-3 py-2.5 font-medium text-slate-900 dark:text-slate-100">{st.studentName}</td>
                     <td className="px-3 py-2.5">{classWithDepartment(st.className, st.classDepartmentName)}</td>
-                    <td className="px-3 py-2.5">{st.totalDays} days</td>
+                    <td className="px-3 py-2.5">{st.totalDays} lectures</td>
                     <td className="px-3 py-2.5">
                       <span className="text-emerald-600 font-semibold">{st.presentDays}</span> /{' '}
                       <span className="text-rose-600 font-semibold">{st.absentDays}</span>

@@ -23,8 +23,45 @@ public record MarkAttendanceItem(
 public record BulkMarkAttendanceRequest(
     Guid ClassRoomId,
     DateTime Date,
-    List<MarkAttendanceItem> Records
+    List<MarkAttendanceItem> Records,
+    // The timetable lecture being marked. Teachers mark attendance lecture by lecture.
+    Guid? TimetableEntryId = null
 );
+
+/// <summary>One lecture in a teacher's timetable on a day, and whether its attendance is marked.</summary>
+public class TeacherLectureDto
+{
+    public Guid TimetableEntryId { get; set; }
+    public Guid ClassRoomId { get; set; }
+    public string ClassName { get; set; } = string.Empty;
+    public Guid SubjectId { get; set; }
+    public string SubjectName { get; set; } = string.Empty;
+    public int PeriodNumber { get; set; }
+    public string StartTime { get; set; } = string.Empty;
+    public string EndTime { get; set; } = string.Empty;
+    public string? RoomNumber { get; set; }
+    public int TotalStudents { get; set; }
+    public int MarkedCount { get; set; }
+    public bool IsMarked { get; set; }
+}
+
+/// <summary>One lecture of a class on a day, for the HOD: who teaches it and its attendance.</summary>
+public class LectureAttendanceDto
+{
+    public int PeriodNumber { get; set; }
+    public Guid? TimetableEntryId { get; set; }
+    public string SubjectName { get; set; } = string.Empty;
+    public string? TeacherName { get; set; }
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
+    public bool IsMarked { get; set; }
+    public int MarkedCount { get; set; }
+    public int PresentCount { get; set; }
+    public int AbsentCount { get; set; }
+    public int LateCount { get; set; }
+    public int LeaveCount { get; set; }
+    public string? MarkedBy { get; set; }
+}
 
 public class StudentAttendanceSummaryDto
 {
@@ -55,6 +92,11 @@ public class ClassAttendanceSummaryDto
     public int LeaveCount { get; set; }
     public decimal PresentPercentage { get; set; }
     public bool IsMarked { get; set; }
+    /// <summary>The lecture shown (0 = whole-day marks from before lecture-wise attendance).</summary>
+    public int PeriodNumber { get; set; }
+    public string? SubjectName { get; set; }
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
     public List<AttendanceRecordDto> Records { get; set; } = new();
 }
 
@@ -78,4 +120,8 @@ public class ClassAttendanceOverviewDto
     public decimal PresentPercentage { get; set; }
     public bool IsMarked { get; set; }
     public string? MarkedBy { get; set; }
+    /// <summary>Lectures in the class timetable for that weekday (plus any marked lecture no longer in it).</summary>
+    public int LecturesScheduled { get; set; }
+    public int LecturesMarked { get; set; }
+    public List<LectureAttendanceDto> Lectures { get; set; } = new();
 }

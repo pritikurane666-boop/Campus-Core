@@ -640,16 +640,25 @@ public class DashboardController : ControllerBase
 
         var today = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc);
         var tomorrow = today.AddDays(1);
-        var todayAttendanceClassIds = await _db.Attendances
-            .Where(a => allocatedClassIds.Contains(a.ClassRoomId) && a.Date >= today && a.Date < tomorrow)
-            .Select(a => a.ClassRoomId)
+        // Attendance is lecture-wise: a lecture is marked when its class has marks for that period today.
+        var scheduleClassIds = schedule.Select(t => t.ClassRoomId).Distinct().ToList();
+        var markedToday = await _db.Attendances
+            .Where(a => scheduleClassIds.Contains(a.ClassRoomId) && a.Date >= today && a.Date < tomorrow)
+            .Select(a => new { a.ClassRoomId, a.PeriodNumber })
             .Distinct()
             .ToListAsync();
+        foreach (var slot in schedule)
+        {
+            slot.IsAttendanceMarked = markedToday.Any(m => m.ClassRoomId == slot.ClassRoomId && m.PeriodNumber == slot.PeriodNumber);
+        }
 
+        // Classes to mark today are the ones the teacher has lectures in; a class is done when all those lectures are marked.
+        var todaysClassIds = schedule.Select(t => t.ClassRoomId).ToHashSet();
         foreach (var cls in allocatedClasses)
         {
-            cls.IsAttendanceMarkedToday = todayAttendanceClassIds.Contains(cls.Id);
+            cls.IsAttendanceMarkedToday = schedule.Where(t => t.ClassRoomId == cls.Id).All(t => t.IsAttendanceMarked == true);
         }
+        var classesToMark = allocatedClasses.Where(c => todaysClassIds.Contains(c.Id)).ToList();
 
         var pendingExamsQuery = await _db.ExamSubjects
             .Include(es => es.Exam)
@@ -681,7 +690,7 @@ public class DashboardController : ControllerBase
             TotalAllocatedClasses = allocatedClasses.Count,
             TodayClassesCount = schedule.Count,
             TodaySchedule = schedule,
-            ClassesToMarkAttendance = allocatedClasses,
+            ClassesToMarkAttendance = classesToMark,
             PendingMarksEntryExams = pendingExams
         });
     }

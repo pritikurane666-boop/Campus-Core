@@ -207,10 +207,23 @@ export const timetableApi = {
 };
 
 export const attendanceApi = {
-  mark: (data: { classRoomId: string; date: string; records: { studentId: string; status: string; remarks?: string }[] }) =>
-    apiClient.post('/attendance/mark', data).then(r => r.data),
-  getClass: (classId: string, date?: string) =>
-    apiClient.get<T.ClassAttendanceSummary>(`/attendance/class/${classId}`, { params: { date } }).then(r => r.data),
+  /** Marks one timetable lecture. */
+  mark: (data: {
+    classRoomId: string;
+    date: string;
+    timetableEntryId: string;
+    records: { studentId: string; status: string; remarks?: string }[];
+  }) => apiClient.post('/attendance/mark', data).then(r => r.data),
+  /** One lecture's sheet: by timetable slot, or by period number (0 = old whole-day marks). */
+  getClass: (classId: string, date?: string, lecture?: { timetableEntryId?: string; period?: number }) =>
+    apiClient
+      .get<T.ClassAttendanceSummary>(`/attendance/class/${classId}`, {
+        params: { date, timetableEntryId: lecture?.timetableEntryId, period: lecture?.period },
+      })
+      .then(r => r.data),
+  /** The signed-in teacher's lectures on a day, each with whether attendance is marked. */
+  getMyLectures: (date?: string) =>
+    apiClient.get<T.TeacherLecture[]>('/attendance/my-lectures', { params: { date } }).then(r => r.data),
   getStudentSummary: (studentId: string) =>
     apiClient.get<T.StudentAttendanceSummary>(`/attendance/student/${studentId}/summary`).then(r => r.data),
   /** Classes of the current academic year unless another year is given. */

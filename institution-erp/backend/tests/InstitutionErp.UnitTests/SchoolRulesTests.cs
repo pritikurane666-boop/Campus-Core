@@ -356,8 +356,8 @@ public class SchoolRulesTests
         return t;
     }
 
-    private static BulkMarkAttendanceRequest Roll(Guid classId, DateTime date, params (Student s, AttendanceStatus st)[] rows) =>
-        new(classId, date, rows.Select(r => new MarkAttendanceItem(r.s.Id, r.st, null)).ToList());
+    private static BulkMarkAttendanceRequest Roll(Guid classId, DateTime date, TimetableEntry lecture, params (Student s, AttendanceStatus st)[] rows) =>
+        new(classId, date, rows.Select(r => new MarkAttendanceItem(r.s.Id, r.st, null)).ToList(), lecture.Id);
 
     [Fact]
     public async Task Attendance_CannotBeMarkedForAFutureDate_EvenByAnAllocatedTeacher()
@@ -367,7 +367,7 @@ public class SchoolRulesTests
         var teacher = AddTeacher(c.Db, "T1", c.ClassA);
 
         var result = await AttendanceCtl(c.Db, "Teacher", teacher.UserId)
-            .MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow.AddDays(2), (s1, AttendanceStatus.Present)));
+            .MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow.AddDays(2), new TimetableEntry(), (s1, AttendanceStatus.Present)));
 
         result.Should().BeOfType<BadRequestObjectResult>();
         (await c.Db.Attendances.CountAsync()).Should().Be(0);
@@ -379,7 +379,7 @@ public class SchoolRulesTests
         var c = NewCampus();
         var s1 = AddStudent(c.Db, c.ClassA, "1");
 
-        var result = await AttendanceCtl(c.Db, "HOD").MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow, (s1, AttendanceStatus.Present)));
+        var result = await AttendanceCtl(c.Db, "HOD").MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow, new TimetableEntry(), (s1, AttendanceStatus.Present)));
 
         result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(403);
         Message(result).Should().Contain("only teachers mark it");
@@ -393,10 +393,11 @@ public class SchoolRulesTests
         var s1 = AddStudent(c.Db, c.ClassA, "1");
         var s2 = AddStudent(c.Db, c.ClassA, "2");
         var teacher = AddTeacher(c.Db, "T1", c.ClassA);
+        var lecture = TestLectures.Today(c.Db, teacher.Id, c.ClassA.Id);
         var ctl = AttendanceCtl(c.Db, "Teacher", teacher.UserId);
 
-        var today = await ctl.MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow, (s1, AttendanceStatus.Present), (s2, AttendanceStatus.Absent)));
-        var yesterday = await ctl.MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow.AddDays(-1), (s1, AttendanceStatus.Present)));
+        var today = await ctl.MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow, lecture, (s1, AttendanceStatus.Present), (s2, AttendanceStatus.Absent)));
+        var yesterday = await ctl.MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow.AddDays(-1), lecture, (s1, AttendanceStatus.Present)));
 
         today.Should().BeOfType<OkObjectResult>();
         yesterday.Should().BeOfType<BadRequestObjectResult>();
@@ -409,9 +410,11 @@ public class SchoolRulesTests
         var c = NewCampus();
         var s1 = AddStudent(c.Db, c.ClassA, "1");
         var teacher = AddTeacher(c.Db, "T1", c.ClassB);
+        var other = AddTeacher(c.Db, "T2", c.ClassA);
+        var othersLecture = TestLectures.Today(c.Db, other.Id, c.ClassA.Id);
 
         var result = await AttendanceCtl(c.Db, "Teacher", teacher.UserId)
-            .MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow, (s1, AttendanceStatus.Present)));
+            .MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow, othersLecture, (s1, AttendanceStatus.Present)));
 
         result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(403);
         (await c.Db.Attendances.CountAsync()).Should().Be(0);
@@ -432,7 +435,9 @@ public class SchoolRulesTests
         var teacherUserMock = User("Teacher", teacher.UserId);
         teacherUserMock.Setup(m => m.Email).Returns(teacherUser.Email);
         var teacherCtl = new AttendanceController(c.Db, new Mock<INotificationSender>().Object, new Mock<IAuditLogService>().Object, teacherUserMock.Object);
-        await teacherCtl.MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow,
+        var lecture = TestLectures.Today(c.Db, teacher.Id, c.ClassA.Id, 1, "Physics");
+        TestLectures.Today(c.Db, teacher.Id, c.ClassA.Id, 2, "Chemistry");
+        await teacherCtl.MarkAttendance(Roll(c.ClassA.Id, DateTime.UtcNow, lecture,
             (s1, AttendanceStatus.Present), (s2, AttendanceStatus.Absent), (s3, AttendanceStatus.Late), (s4, AttendanceStatus.Leave)));
 
         var result = await AttendanceCtl(c.Db, "HOD").GetOverview(DateTime.UtcNow);
@@ -445,6 +450,9 @@ public class SchoolRulesTests
         (a.PresentCount, a.AbsentCount, a.LateCount, a.LeaveCount).Should().Be((1, 1, 1, 1));
         a.PresentPercentage.Should().Be(50.0m, "present + late out of four marked");
         a.MarkedBy.Should().Be("Ravi T1");
+        (a.LecturesScheduled, a.LecturesMarked).Should().Be((2, 1), "two lectures today, one marked");
+        a.Lectures.Select(l => (l.PeriodNumber, l.SubjectName, l.IsMarked)).Should().Equal((1, "Physics", true), (2, "Chemistry", false));
+        a.Lectures[0].TeacherName.Should().Be("Ravi T1");
 
         var b = rows.Single(r => r.ClassRoomId == c.ClassB.Id);
         b.IsMarked.Should().BeFalse();

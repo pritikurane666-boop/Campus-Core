@@ -790,7 +790,7 @@ export const ParentDashboardPage: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-300">
-                    {attendanceSummary!.presentDays} of {attendanceSummary!.totalDays} days present
+                    {attendanceSummary!.presentDays} of {attendanceSummary!.totalDays} lectures attended
                   </p>
                 </>
               ) : (
@@ -885,7 +885,7 @@ export const ParentDashboardPage: React.FC = () => {
           }
           description={
             hasAttendance
-              ? `${attendanceSummary!.presentDays} of ${attendanceSummary!.totalDays} days present`
+              ? `${attendanceSummary!.presentDays} of ${attendanceSummary!.totalDays} lectures attended`
               : 'No attendance recorded yet'
           }
           onClick={() => setActiveTab('attendance')}
@@ -1289,27 +1289,27 @@ export const ParentDashboardPage: React.FC = () => {
             {/* Attendance Breakdown Metric Cards */}
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 pt-2">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 p-4 text-center">
-                <p className="text-xs font-semibold text-slate-500">Total Working Days</p>
+                <p className="text-xs font-semibold text-slate-500">Lectures Held</p>
                 <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
                   {attendanceSummary?.totalDays ?? 0}
                 </p>
-                <p className="mt-1 text-[10px] text-slate-400">Class academic days</p>
+                <p className="mt-1 text-[10px] text-slate-400">Lectures marked so far</p>
               </div>
 
               <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 text-center">
-                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Present Days</p>
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Lectures Attended</p>
                 <p className="mt-1 text-2xl font-black text-emerald-600 dark:text-emerald-400">
                   {attendanceSummary?.presentDays ?? 0}
                 </p>
-                <p className="mt-1 text-[10px] text-emerald-600/70">Days in class</p>
+                <p className="mt-1 text-[10px] text-emerald-600/70">Present or late</p>
               </div>
 
               <div className="rounded-xl border border-rose-200 dark:border-rose-900/40 bg-rose-50/40 dark:bg-rose-950/20 p-4 text-center">
-                <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">Absent Days</p>
+                <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">Lectures Missed</p>
                 <p className="mt-1 text-2xl font-black text-rose-600 dark:text-rose-400">
                   {attendanceSummary?.absentDays ?? 0}
                 </p>
-                <p className="mt-1 text-[10px] text-rose-600/70">Days absent</p>
+                <p className="mt-1 text-[10px] text-rose-600/70">Marked absent</p>
               </div>
 
               <div className="rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/40 dark:bg-amber-950/20 p-4 text-center">

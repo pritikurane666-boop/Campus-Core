@@ -400,13 +400,14 @@ public class HardeningUsersAttendanceTests
         var cls = AddClass(db);
         var s1 = AddStudent(db, cls, "1");
         var teacher = AddTeacher(db, "T1", cls);
+        var lecture = TestLectures.Today(db, teacher.Id, cls.Id);
         (await AdminDashboard(db, cache)).TodayAttendancePercentage.Should().Be(0);
 
         var ctl = new AttendanceController(db, new Mock<INotificationSender>().Object, new Mock<IAuditLogService>().Object,
             CurrentUser("Teacher", teacher.UserId, teacher.User.Email).Object)
         { ControllerContext = new ControllerContext { HttpContext = Http(cache, teacher.User.Email) } };
         (await ctl.MarkAttendance(new BulkMarkAttendanceRequest(cls.Id, DateTime.UtcNow,
-            new List<MarkAttendanceItem> { new(s1.Id, AttendanceStatus.Present, null) }))).Should().BeOfType<OkObjectResult>();
+            new List<MarkAttendanceItem> { new(s1.Id, AttendanceStatus.Present, null) }, lecture.Id))).Should().BeOfType<OkObjectResult>();
 
         (await AdminDashboard(db, cache)).TodayAttendancePercentage.Should().Be(100m, "the cache was cleared, not served stale");
     }

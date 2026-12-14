@@ -423,6 +423,12 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("marked_by");
 
+                    b.Property<int>("PeriodNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("period_number");
+
                     b.Property<string>("Remarks")
                         .HasColumnType("text")
                         .HasColumnName("remarks");
@@ -435,6 +441,14 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("student_id");
 
+                    b.Property<Guid?>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<Guid?>("TimetableEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("timetable_entry_id");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("updated_at");
@@ -446,12 +460,18 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_attendances");
 
-                    b.HasIndex("ClassRoomId", "Date")
-                        .HasDatabaseName("ix_attendances_class_room_id_date");
+                    b.HasIndex("SubjectId")
+                        .HasDatabaseName("ix_attendances_subject_id");
 
-                    b.HasIndex("StudentId", "Date")
+                    b.HasIndex("TimetableEntryId")
+                        .HasDatabaseName("ix_attendances_timetable_entry_id");
+
+                    b.HasIndex("ClassRoomId", "Date", "PeriodNumber")
+                        .HasDatabaseName("ix_attendances_class_room_id_date_period_number");
+
+                    b.HasIndex("StudentId", "Date", "PeriodNumber")
                         .IsUnique()
-                        .HasDatabaseName("ix_attendances_student_id_date");
+                        .HasDatabaseName("ix_attendances_student_id_date_period_number");
 
                     b.ToTable("attendances", (string)null);
                 });
@@ -2449,9 +2469,25 @@ namespace InstitutionErp.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_attendances_students_student_id");
 
+                    b.HasOne("InstitutionErp.Domain.Entities.Subject", "Subject")
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_attendances_subjects_subject_id");
+
+                    b.HasOne("InstitutionErp.Domain.Entities.TimetableEntry", "TimetableEntry")
+                        .WithMany()
+                        .HasForeignKey("TimetableEntryId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_attendances_timetable_entries_timetable_entry_id");
+
                     b.Navigation("ClassRoom");
 
                     b.Navigation("Student");
+
+                    b.Navigation("Subject");
+
+                    b.Navigation("TimetableEntry");
                 });
 
             modelBuilder.Entity("InstitutionErp.Domain.Entities.ClassRoom", b =>

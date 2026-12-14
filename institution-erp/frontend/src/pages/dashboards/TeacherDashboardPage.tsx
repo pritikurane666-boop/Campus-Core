@@ -121,15 +121,10 @@ export const TeacherDashboardPage: React.FC = () => {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {(() => {
-            const allClassesMarked = Boolean(
-              data.classesToMarkAttendance &&
-              data.classesToMarkAttendance.length > 0 &&
-              data.classesToMarkAttendance.every((c) => c.isAttendanceMarkedToday)
-            );
-            const anyClassMarked = Boolean(
-              data.classesToMarkAttendance &&
-              data.classesToMarkAttendance.some((c) => c.isAttendanceMarkedToday)
-            );
+            // Attendance is lecture-wise: done when every lecture in today's timetable is marked.
+            const todays = data.todaySchedule ?? [];
+            const allClassesMarked = todays.length > 0 && todays.every((l) => l.isAttendanceMarked);
+            const anyClassMarked = todays.some((l) => l.isAttendanceMarked);
 
             return (
               <Link
@@ -153,7 +148,7 @@ export const TeacherDashboardPage: React.FC = () => {
                 ) : (
                   <>
                     <CheckSquare className="mr-1.5 h-4 w-4" />
-                    Mark Today's Attendance
+                    Mark Lecture Attendance
                   </>
                 )}
               </Link>
@@ -245,13 +240,11 @@ export const TeacherDashboardPage: React.FC = () => {
                     </div>
                   </div>
                   {(() => {
-                    const isSlotClassMarked = data.classesToMarkAttendance?.find(
-                      (c) => c.id === slot.classRoomId
-                    )?.isAttendanceMarkedToday;
+                    const isSlotClassMarked = Boolean(slot.isAttendanceMarked);
 
                     return (
                       <Link
-                        to={`/attendance/mark?classId=${slot.classRoomId}`}
+                        to={`/attendance/mark?lecture=${slot.id}`}
                         className={`rounded-md px-3 py-1.5 text-xs font-semibold shadow-sm ring-1 ring-inset transition flex items-center gap-1 ${
                           isSlotClassMarked
                             ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100'
@@ -263,7 +256,7 @@ export const TeacherDashboardPage: React.FC = () => {
                             <Pencil className="w-3 h-3 text-emerald-600" /> Edit Attendance
                           </>
                         ) : (
-                          'Attendance'
+                          'Mark attendance'
                         )}
                       </Link>
                     );
@@ -284,8 +277,8 @@ export const TeacherDashboardPage: React.FC = () => {
         <div className="space-y-6">
           {/* Quick Attendance Mark */}
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">Your Assigned Classes</h2>
-            <p className="mb-3 text-xs text-slate-500">Record or edit interactive daily attendance</p>
+            <h2 className="text-base font-semibold text-slate-900">Classes you teach today</h2>
+            <p className="mb-3 text-xs text-slate-500">Attendance is marked for every lecture in your timetable</p>
 
             <div className="space-y-2">
               {data.classesToMarkAttendance && data.classesToMarkAttendance.length > 0 ? (
@@ -305,11 +298,14 @@ export const TeacherDashboardPage: React.FC = () => {
                         <span className="text-xs font-semibold text-slate-800">{cls.fullName}</span>
                         {isMarked ? (
                           <span className="flex items-center gap-1 text-[10px] text-emerald-700 font-medium mt-0.5">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Marked Today
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> All lectures marked
                           </span>
                         ) : (
                           <span className="block text-[10px] text-slate-400 mt-0.5">
-                            Not yet marked today
+                            {(() => {
+                              const left = (data.todaySchedule ?? []).filter((l) => l.classRoomId === cls.id && !l.isAttendanceMarked).length;
+                              return `${left} lecture${left === 1 ? '' : 's'} to mark today`;
+                            })()}
                           </span>
                         )}
                       </div>
@@ -335,7 +331,7 @@ export const TeacherDashboardPage: React.FC = () => {
                   );
                 })
               ) : (
-                <p className="text-xs text-slate-400">No classes assigned.</p>
+                <p className="text-xs text-slate-400">No lectures in your timetable today.</p>
               )}
             </div>
           </div>

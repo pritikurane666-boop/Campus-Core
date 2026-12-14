@@ -142,8 +142,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<Attendance>(entity =>
         {
-            entity.HasIndex(a => new { a.StudentId, a.Date }).IsUnique();
-            entity.HasIndex(a => new { a.ClassRoomId, a.Date });
+            // One mark per student per lecture (period) per day.
+            entity.HasIndex(a => new { a.StudentId, a.Date, a.PeriodNumber }).IsUnique();
+            entity.HasIndex(a => new { a.ClassRoomId, a.Date, a.PeriodNumber });
+            entity.Property(a => a.PeriodNumber).HasDefaultValue(0);
+            entity.HasOne(a => a.TimetableEntry).WithMany().HasForeignKey(a => a.TimetableEntryId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(a => a.Subject).WithMany().HasForeignKey(a => a.SubjectId).OnDelete(DeleteBehavior.SetNull);
         });
 
         // Faculty

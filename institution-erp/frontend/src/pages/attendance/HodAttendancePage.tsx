@@ -66,9 +66,16 @@ const Count: React.FC<{ label: string; value: number | string; tone: string }> =
 /* ── Students: every class for a date ───────────────────────────────────── */
 
 const ClassSheet: React.FC<{ cls: ClassAttendanceOverview; label: string; date: string; onBack: () => void }> = ({ cls, label, date, onBack }) => {
+  const lectures = cls.lectures ?? [];
+  // Open the first marked lecture, else the first one in the timetable.
+  const [period, setPeriod] = useState<number | null>(
+    () => (lectures.find((l) => l.isMarked) ?? lectures[0])?.periodNumber ?? null
+  );
+  const lecture = lectures.find((l) => l.periodNumber === period);
   const { data, isLoading, error } = useQuery({
-    queryKey: ['attendance-sheet', cls.classRoomId, date],
-    queryFn: () => attendanceApi.getClass(cls.classRoomId, date),
+    queryKey: ['attendance-sheet', cls.classRoomId, date, period],
+    queryFn: () => attendanceApi.getClass(cls.classRoomId, date, { period: period ?? 0 }),
+    enabled: period !== null,
   });
 
   return (
@@ -87,23 +94,66 @@ const ClassSheet: React.FC<{ cls: ClassAttendanceOverview; label: string; date: 
             <h2 className="text-lg font-bold text-slate-900">{label}</h2>
             <p className="text-xs text-slate-500">
               {new Date(date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' })}, {formatDate(date)}
-              {cls.markedBy ? ` · Marked by ${cls.markedBy}` : ''}
+              {' · '}
+              {cls.lecturesMarked} of {plural(cls.lecturesScheduled, 'lecture')} marked
             </p>
           </div>
           <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
             <Eye className="h-3.5 w-3.5" /> View only
           </span>
         </div>
-        <div className="mt-3 grid grid-cols-5 gap-1 rounded-lg bg-slate-50 p-2">
-          <Count label="Total" value={cls.totalStudents} tone="text-slate-500" />
-          <Count label="Present" value={cls.presentCount} tone="text-emerald-600" />
-          <Count label="Absent" value={cls.absentCount} tone="text-rose-600" />
-          <Count label="Late" value={cls.lateCount} tone="text-amber-600" />
-          <Count label="Leave" value={cls.leaveCount} tone="text-sky-600" />
-        </div>
+        {lectures.length > 0 && (
+          <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Lectures">
+            {lectures.map((l) => {
+              const active = l.periodNumber === period;
+              return (
+                <button
+                  key={l.periodNumber}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPeriod(l.periodNumber)}
+                  className={`min-w-[9.5rem] shrink-0 rounded-lg border-2 px-3 py-2 text-left transition ${
+                    active ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 bg-white hover:border-indigo-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase text-indigo-700">
+                      {l.periodNumber === 0 ? 'Whole day' : `Lecture ${l.periodNumber}`}
+                    </span>
+                    {l.isMarked ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-label="Marked" />
+                    ) : (
+                      <Clock className="h-3.5 w-3.5 text-amber-600" aria-label="Not marked" />
+                    )}
+                  </div>
+                  <p className="truncate text-xs font-bold text-slate-900">{l.subjectName}</p>
+                  <p className="truncate text-[11px] text-slate-500">
+                    {l.startTime && l.endTime ? `${l.startTime}–${l.endTime}` : ''}
+                    {l.teacherName ? `${l.startTime ? ' · ' : ''}${l.teacherName}` : ''}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {lecture && (
+          <div className="mt-3 grid grid-cols-5 gap-1 rounded-lg bg-slate-50 p-2">
+            <Count label="Total" value={cls.totalStudents} tone="text-slate-500" />
+            <Count label="Present" value={lecture.presentCount} tone="text-emerald-600" />
+            <Count label="Absent" value={lecture.absentCount} tone="text-rose-600" />
+            <Count label="Late" value={lecture.lateCount} tone="text-amber-600" />
+            <Count label="Leave" value={lecture.leaveCount} tone="text-sky-600" />
+          </div>
+        )}
+        {lecture?.markedBy && <p className="mt-2 text-[11px] text-slate-500">Marked by {lecture.markedBy}</p>}
       </div>
 
-      {error ? (
+      {lectures.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 p-10 text-center text-sm text-slate-500">
+          This class has no lectures in the timetable on this day, so there is no attendance to mark.
+        </div>
+      ) : error ? (
         <ErrorBox error={error} />
       ) : isLoading ? (
         <div className="space-y-2">
@@ -119,11 +169,11 @@ const ClassSheet: React.FC<{ cls: ClassAttendanceOverview; label: string; date: 
         <>
           {!data.isMarked ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-              The teacher has not marked attendance for this class on this date yet.
+              {lecture?.teacherName ?? 'The teacher'} has not marked attendance for this lecture yet.
             </div>
-          ) : cls.markedCount < cls.totalStudents ? (
+          ) : lecture && lecture.markedCount < cls.totalStudents ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-              Partly marked: {cls.markedCount} of {cls.totalStudents} students have attendance for this date.
+              Partly marked: {lecture.markedCount} of {cls.totalStudents} students have attendance for this lecture.
             </div>
           ) : null}
           <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -173,9 +223,11 @@ const StudentsView: React.FC = () => {
   // Classes with no students have nothing to mark: list them apart and leave them out of the count.
   const withStudents = ordered.filter((c) => c.totalStudents > 0);
   const empty = ordered.filter((c) => c.totalStudents === 0);
-  // A class counts as fully marked only when every student has a record; partly marked ones are shown on their own.
-  const markedCount = withStudents.filter((c) => c.isMarked && c.markedCount >= c.totalStudents).length;
-  const partlyCount = withStudents.filter((c) => c.isMarked && c.markedCount < c.totalStudents).length;
+  // Lecture-wise: a class is fully marked when every lecture in its timetable that day is marked.
+  const isFull = (c: ClassAttendanceOverview) => c.lecturesScheduled > 0 && c.lecturesMarked >= c.lecturesScheduled;
+  const isPartly = (c: ClassAttendanceOverview) => c.lecturesMarked > 0 && c.lecturesMarked < c.lecturesScheduled;
+  const markedCount = withStudents.filter(isFull).length;
+  const partlyCount = withStudents.filter(isPartly).length;
   const sorted = withStudents;
 
   return (
@@ -209,8 +261,15 @@ const StudentsView: React.FC = () => {
         )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {sorted.map((c) => {
-            const partly = c.isMarked && c.markedCount < c.totalStudents;
-            const stateText = !c.isMarked ? 'not marked' : partly ? `partly marked, ${c.markedCount} of ${c.totalStudents}` : 'marked';
+            const partly = isPartly(c);
+            const noLectures = c.lecturesScheduled === 0;
+            const stateText = noLectures
+              ? 'no lectures today'
+              : !c.isMarked
+              ? 'not marked'
+              : partly
+              ? `${c.lecturesMarked} of ${c.lecturesScheduled} lectures marked`
+              : 'all lectures marked';
             return (
             <button
               key={c.classRoomId}
@@ -222,11 +281,17 @@ const StudentsView: React.FC = () => {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-slate-900">{labelOf(c)}</p>
-                  <p className="text-xs text-slate-500">{plural(c.totalStudents, 'student')}</p>
+                  <p className="text-xs text-slate-500">
+                    {plural(c.totalStudents, 'student')} · {plural(c.lecturesScheduled, 'lecture')}
+                  </p>
                 </div>
-                {partly ? (
+                {noLectures ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                    No lectures
+                  </span>
+                ) : partly ? (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
-                    <Clock className="h-3 w-3" /> Partly marked ({c.markedCount} of {c.totalStudents})
+                    <Clock className="h-3 w-3" /> {c.lecturesMarked} of {c.lecturesScheduled} marked
                   </span>
                 ) : c.isMarked ? (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
@@ -249,7 +314,7 @@ const StudentsView: React.FC = () => {
               <div className="mt-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-500">
-                    {partly ? `Present (of ${plural(c.markedCount, 'student')} marked)` : 'Present'}
+                    Present (all lectures today)
                   </span>
                   <span className="font-bold text-slate-900">{c.isMarked ? `${c.presentPercentage}%` : '—'}</span>
                 </div>
@@ -260,7 +325,11 @@ const StudentsView: React.FC = () => {
                   />
                 </div>
                 <p className="mt-2 truncate text-[11px] text-slate-500">
-                  {c.isMarked ? `Marked by ${c.markedBy ?? 'teacher'}` : 'Waiting for the teacher'}
+                  {noLectures
+                    ? 'No lectures in the timetable on this day'
+                    : c.isMarked
+                    ? `Last marked by ${c.markedBy ?? 'teacher'}`
+                    : 'Waiting for the teachers'}
                 </p>
               </div>
             </button>

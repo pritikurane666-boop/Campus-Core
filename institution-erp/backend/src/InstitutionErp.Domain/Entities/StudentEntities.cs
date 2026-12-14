@@ -39,6 +39,16 @@ public class Attendance : BaseEntity
     public ClassRoom ClassRoom { get; set; } = null!;
 
     public DateTime Date { get; set; }
+
+    /// <summary>The timetable period (lecture) this mark is for. 0 = a whole-day mark from before lecture-wise attendance.</summary>
+    public int PeriodNumber { get; set; }
+    /// <summary>The timetable slot that was marked. Kept even if the timetable changes later (set to null if the slot is removed).</summary>
+    public Guid? TimetableEntryId { get; set; }
+    public TimetableEntry? TimetableEntry { get; set; }
+    /// <summary>The subject taught in that lecture, kept so history survives timetable changes.</summary>
+    public Guid? SubjectId { get; set; }
+    public Subject? Subject { get; set; }
+
     public AttendanceStatus Status { get; set; } = AttendanceStatus.Present;
     public string? Remarks { get; set; }
     public string? MarkedBy { get; set; }

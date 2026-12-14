@@ -453,6 +453,7 @@ public class Round3Tests
         Allocate(c.Db, teacher, c.ClassA, c.Maths);
         var inClass = AddStudent(c.Db, c.ClassA, "1");
         var elsewhere = AddStudent(c.Db, c.ClassB, "2");
+        var lecture = TestLectures.Today(c.Db, teacher.Id, c.ClassA.Id);
         var ctl = new AttendanceController(c.Db, new Mock<INotificationSender>().Object, new Mock<IAuditLogService>().Object, Current("Teacher", teacher.UserId).Object)
         { ControllerContext = Context("Teacher", teacher.UserId) };
 
@@ -460,7 +461,7 @@ public class Round3Tests
         {
             new MarkAttendanceItem(inClass.Id, AttendanceStatus.Present, null),
             new MarkAttendanceItem(elsewhere.Id, AttendanceStatus.Absent, null)
-        }));
+        }, lecture.Id));
 
         result.Should().BeOfType<BadRequestObjectResult>();
         Message(result).Should().Contain(elsewhere.Id.ToString());

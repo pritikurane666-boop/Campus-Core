@@ -64,11 +64,33 @@ public class AttendanceController : ControllerBase
         var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
         if (teacher == null) return TeacherScope.NoProfile();
 
-        var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == request.ClassRoomId && !a.IsDeleted);
-        if (!isAllocated)
+        // Attendance is marked lecture by lecture, from the teacher's own timetable.
+        if (request.TimetableEntryId is not { } entryId || entryId == Guid.Empty)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "You are not allocated to this class." });
+            return BadRequest(new { message = "Choose the lecture from your timetable to mark its attendance." });
         }
+        var entry = await _db.TimetableEntries
+            .Include(t => t.Subject)
+            .FirstOrDefaultAsync(t => t.Id == entryId);
+        if (entry == null)
+        {
+            return BadRequest(new { message = "That lecture is no longer in the timetable. Reload the page." });
+        }
+        if (entry.ClassRoomId != request.ClassRoomId)
+        {
+            return BadRequest(new { message = "That lecture belongs to a different class." });
+        }
+        if (entry.TeacherId != teacher.Id)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "This lecture is taught by another teacher. You can mark only your own lectures." });
+        }
+        if (entry.DayOfWeek != targetDate.DayOfWeek)
+        {
+            return BadRequest(new { message = $"This lecture is on {entry.DayOfWeek}s, so it can't be marked today." });
+        }
+        var period = entry.PeriodNumber;
+        var subjectName = entry.Subject?.Name ?? "lecture";
+        var lectureLabel = $"{subjectName} (lecture {period}, {entry.StartTime:hh\\:mm}-{entry.EndTime:hh\\:mm})";
 
         var classStudents = await _db.Students
             .Where(s => s.ClassRoomId == request.ClassRoomId && s.Status == StudentStatus.Active)
@@ -96,8 +118,16 @@ public class AttendanceController : ControllerBase
         }
 
         var existingAttendances = await _db.Attendances
-            .Where(a => a.ClassRoomId == request.ClassRoomId && a.Date >= targetDate && a.Date < nextDate)
+            .Where(a => a.ClassRoomId == request.ClassRoomId && a.Date >= targetDate && a.Date < nextDate && a.PeriodNumber == period)
             .ToListAsync();
+
+        // Students already marked absent in another lecture today got an email then; only the first absence of the day is emailed.
+        var absentEarlierToday = (await _db.Attendances
+            .Where(a => a.ClassRoomId == request.ClassRoomId && a.Date >= targetDate && a.Date < nextDate
+                        && a.PeriodNumber != period && a.Status == AttendanceStatus.Absent)
+            .Select(a => a.StudentId)
+            .Distinct()
+            .ToListAsync()).ToHashSet();
 
         var absentStudentsToNotify = new List<Student>();
 
@@ -112,6 +142,8 @@ public class AttendanceController : ControllerBase
                 existing.Status = record.Status;
                 existing.Remarks = record.Remarks;
                 existing.MarkedBy = _currentUserService.Email ?? "Teacher";
+                existing.TimetableEntryId = entry.Id;
+                existing.SubjectId = entry.SubjectId;
 
                 if (record.Status == AttendanceStatus.Absent && !wasAbsent)
                 {
@@ -125,6 +157,9 @@ public class AttendanceController : ControllerBase
                     StudentId = student.Id,
                     ClassRoomId = request.ClassRoomId,
                     Date = DateTime.SpecifyKind(targetDate, DateTimeKind.Utc),
+                    PeriodNumber = period,
+                    TimetableEntryId = entry.Id,
+                    SubjectId = entry.SubjectId,
                     Status = record.Status,
                     Remarks = record.Remarks,
                     MarkedBy = _currentUserService.Email ?? "Teacher"
@@ -144,7 +179,7 @@ public class AttendanceController : ControllerBase
         // Automated notification to absent students
         foreach (var student in absentStudentsToNotify)
         {
-            var msg = $"You were marked ABSENT on {targetDate:dd MMM yyyy}. Please submit an explanation or leave application if applicable.";
+            var msg = $"You were marked ABSENT for {lectureLabel} on {targetDate:dd MMM yyyy}. Please submit an explanation or leave application if applicable.";
             await _notificationSender.SendNotificationAsync(
                 student.UserId,
                 "Student Absence Alert",
@@ -154,7 +189,7 @@ public class AttendanceController : ControllerBase
                 student.Id.ToString()
             );
 
-            if (!string.IsNullOrEmpty(student.User?.Email))
+            if (!string.IsNullOrEmpty(student.User?.Email) && !absentEarlierToday.Contains(student.Id))
             {
                 await _notificationSender.QueueOutboxAsync(
                     NotificationChannelType.Email,
@@ -165,13 +200,17 @@ public class AttendanceController : ControllerBase
             }
         }
 
-        await _auditLogService.LogAsync("MarkAttendance", "Attendance", request.ClassRoomId.ToString(), null, new { date = targetDate, count = records.Count });
+        await _auditLogService.LogAsync("MarkAttendance", "Attendance", request.ClassRoomId.ToString(), null, new { date = targetDate, period, subject = subjectName, count = records.Count });
 
         return Ok(new { message = "Attendance recorded successfully.", notificationsSent = absentStudentsToNotify.Count });
     }
 
     [HttpGet("class/{classId}")]
-    public async Task<ActionResult<ClassAttendanceSummaryDto>> GetClassAttendance(Guid classId, [FromQuery] DateTime? date)
+    public async Task<ActionResult<ClassAttendanceSummaryDto>> GetClassAttendance(
+        Guid classId,
+        [FromQuery] DateTime? date,
+        [FromQuery] Guid? timetableEntryId = null,
+        [FromQuery] int? period = null)
     {
         var targetDate = DateTime.SpecifyKind((date ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
         var nextDate = targetDate.AddDays(1);
@@ -189,7 +228,8 @@ public class AttendanceController : ControllerBase
             var teacher = await _db.Teachers.FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
             if (teacher == null) return TeacherScope.NoProfile();
 
-            var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == classId && !a.IsDeleted);
+            var isAllocated = await _db.TeacherAllocations.AnyAsync(a => a.TeacherId == teacher.Id && a.ClassRoomId == classId && !a.IsDeleted)
+                || await _db.TimetableEntries.AnyAsync(t => t.TeacherId == teacher.Id && t.ClassRoomId == classId);
             if (!isAllocated)
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { message = "You are not allocated to this class." });
@@ -200,6 +240,18 @@ public class AttendanceController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only the HOD and assigned teachers can view class attendance sheets." });
         }
 
+        // Which lecture: the timetable slot asked for, else the period number, else whole-day marks (period 0).
+        TimetableEntry? lecture = null;
+        if (timetableEntryId is { } tid && tid != Guid.Empty)
+        {
+            lecture = await _db.TimetableEntries.AsNoTracking().Include(t => t.Subject).FirstOrDefaultAsync(t => t.Id == tid);
+            if (lecture == null || lecture.ClassRoomId != classId)
+            {
+                return NotFound(new { message = "That lecture was not found in this class's timetable." });
+            }
+        }
+        var lecturePeriod = lecture?.PeriodNumber ?? period ?? 0;
+
         var students = await _db.Students
             .Where(s => s.ClassRoomId == classId && s.Status == StudentStatus.Active)
             .Include(s => s.User)
@@ -207,8 +259,15 @@ public class AttendanceController : ControllerBase
             .ToListAsync();
 
         var attendances = await _db.Attendances
-            .Where(a => a.ClassRoomId == classId && a.Date >= targetDate && a.Date < nextDate)
+            .Include(a => a.Subject)
+            .Where(a => a.ClassRoomId == classId && a.Date >= targetDate && a.Date < nextDate && a.PeriodNumber == lecturePeriod)
             .ToListAsync();
+
+        if (lecture == null && lecturePeriod > 0)
+        {
+            lecture = await _db.TimetableEntries.AsNoTracking().Include(t => t.Subject)
+                .FirstOrDefaultAsync(t => t.ClassRoomId == classId && t.DayOfWeek == targetDate.DayOfWeek && t.PeriodNumber == lecturePeriod);
+        }
 
         var markerNames = await MarkerNamesAsync(attendances.Where(a => !string.IsNullOrEmpty(a.MarkedBy)).Select(a => a.MarkedBy!).Distinct().ToList());
 
@@ -252,6 +311,10 @@ public class AttendanceController : ControllerBase
             LeaveCount = leaveCount,
             PresentPercentage = recorded.Count > 0 ? Math.Round((decimal)(presentCount + lateCount) / recorded.Count * 100, 1) : 0,
             IsMarked = isMarked,
+            PeriodNumber = lecturePeriod,
+            SubjectName = lecture?.Subject?.Name ?? attendances.Select(a => a.Subject?.Name).FirstOrDefault(n => n != null),
+            StartTime = lecture?.StartTime.ToString(@"hh\:mm"),
+            EndTime = lecture?.EndTime.ToString(@"hh\:mm"),
             Records = records
         });
     }
@@ -293,6 +356,17 @@ public class AttendanceController : ControllerBase
         var markerEmails = dayRecords.Where(a => !string.IsNullOrEmpty(a.MarkedBy)).Select(a => a.MarkedBy!).Distinct().ToList();
         var markerNames = await MarkerNamesAsync(markerEmails);
 
+        var classIds = classes.Select(c => c.Id).ToList();
+        var dayTimetable = await _db.TimetableEntries.AsNoTracking()
+            .Include(t => t.Subject)
+            .Include(t => t.Teacher).ThenInclude(t => t.User)
+            .Where(t => classIds.Contains(t.ClassRoomId) && t.DayOfWeek == targetDate.DayOfWeek)
+            .ToListAsync();
+        var recordSubjectIds = dayRecords.Where(a => a.SubjectId.HasValue).Select(a => a.SubjectId!.Value).Distinct().ToList();
+        var subjectNames = await _db.Subjects.AsNoTracking().IgnoreQueryFilters()
+            .Where(s => recordSubjectIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, s => s.Name);
+
         var rows = classes.Select(c =>
         {
             var studentIds = activeStudents.Where(s => s.ClassRoomId == c.Id).Select(s => s.Id).ToHashSet();
@@ -301,12 +375,47 @@ public class AttendanceController : ControllerBase
 
             var present = counted.Count(a => a.Status == AttendanceStatus.Present);
             var late = counted.Count(a => a.Status == AttendanceStatus.Late);
-            var marked = counted.Count;
+            // Students with at least one lecture marked today.
+            var marked = counted.Select(a => a.StudentId).Distinct().Count();
 
             var lastMarker = classRecords
                 .OrderByDescending(a => a.UpdatedAt ?? a.CreatedAt)
                 .Select(a => a.MarkedBy)
                 .FirstOrDefault(m => !string.IsNullOrEmpty(m));
+
+            var slots = dayTimetable.Where(t => t.ClassRoomId == c.Id).ToList();
+            var periods = slots.Select(t => t.PeriodNumber)
+                .Union(classRecords.Select(a => a.PeriodNumber))
+                .Distinct()
+                .OrderBy(p => p)
+                .ToList();
+            var lectures = periods.Select(p =>
+            {
+                var slot = slots.FirstOrDefault(t => t.PeriodNumber == p);
+                var lectureRecords = counted.Where(a => a.PeriodNumber == p).ToList();
+                var lectureMarker = classRecords.Where(a => a.PeriodNumber == p)
+                    .OrderByDescending(a => a.UpdatedAt ?? a.CreatedAt)
+                    .Select(a => a.MarkedBy)
+                    .FirstOrDefault(m => !string.IsNullOrEmpty(m));
+                var recordSubject = lectureRecords.Select(a => a.SubjectId).FirstOrDefault(id => id.HasValue);
+                return new LectureAttendanceDto
+                {
+                    PeriodNumber = p,
+                    TimetableEntryId = slot?.Id,
+                    SubjectName = slot?.Subject?.Name
+                        ?? (recordSubject is { } sid && subjectNames.TryGetValue(sid, out var sn) ? sn : (p == 0 ? "Whole day" : $"Lecture {p}")),
+                    TeacherName = slot?.Teacher?.User?.FullName,
+                    StartTime = slot?.StartTime.ToString(@"hh\:mm"),
+                    EndTime = slot?.EndTime.ToString(@"hh\:mm"),
+                    IsMarked = classRecords.Any(a => a.PeriodNumber == p),
+                    MarkedCount = lectureRecords.Count,
+                    PresentCount = lectureRecords.Count(a => a.Status == AttendanceStatus.Present),
+                    AbsentCount = lectureRecords.Count(a => a.Status == AttendanceStatus.Absent),
+                    LateCount = lectureRecords.Count(a => a.Status == AttendanceStatus.Late),
+                    LeaveCount = lectureRecords.Count(a => a.Status == AttendanceStatus.Leave),
+                    MarkedBy = lectureMarker == null ? null : markerNames.GetValueOrDefault(lectureMarker.ToLower(), lectureMarker)
+                };
+            }).ToList();
 
             return new ClassAttendanceOverviewDto
             {
@@ -321,15 +430,74 @@ public class AttendanceController : ControllerBase
                 AbsentCount = counted.Count(a => a.Status == AttendanceStatus.Absent),
                 LateCount = late,
                 LeaveCount = counted.Count(a => a.Status == AttendanceStatus.Leave),
-                PresentPercentage = marked > 0 ? Math.Round((decimal)(present + late) / marked * 100, 1) : 0,
+                // Lecture-wise: (Present + Late) out of every lecture mark recorded today.
+                PresentPercentage = counted.Count > 0 ? Math.Round((decimal)(present + late) / counted.Count * 100, 1) : 0,
                 IsMarked = classRecords.Count > 0,
-                MarkedBy = lastMarker == null ? null : markerNames.GetValueOrDefault(lastMarker.ToLower(), lastMarker)
+                MarkedBy = lastMarker == null ? null : markerNames.GetValueOrDefault(lastMarker.ToLower(), lastMarker),
+                LecturesScheduled = lectures.Count,
+                LecturesMarked = lectures.Count(l => l.IsMarked),
+                Lectures = lectures
             };
         })
         .OrderBy(r => r.ClassName)
         .ToList();
 
         return Ok(rows);
+    }
+
+    /// <summary>
+    /// The signed-in teacher's lectures on a day (from the timetable), each with whether its attendance is marked.
+    /// </summary>
+    [HttpGet("my-lectures")]
+    [Authorize(Roles = "Teacher")]
+    public async Task<ActionResult<List<TeacherLectureDto>>> GetMyLectures([FromQuery] DateTime? date)
+    {
+        var targetDate = DateTime.SpecifyKind((date ?? DateTime.UtcNow).Date, DateTimeKind.Utc);
+        var nextDate = targetDate.AddDays(1);
+
+        var teacher = await _db.Teachers.AsNoTracking().FirstOrDefaultAsync(t => t.UserId == _currentUserService.UserId);
+        if (teacher == null) return TeacherScope.NoProfile();
+
+        var slots = await _db.TimetableEntries.AsNoTracking()
+            .Include(t => t.ClassRoom)
+            .Include(t => t.Subject)
+            .Where(t => t.TeacherId == teacher.Id && t.DayOfWeek == targetDate.DayOfWeek)
+            .OrderBy(t => t.StartTime).ThenBy(t => t.PeriodNumber)
+            .ToListAsync();
+        if (slots.Count == 0) return Ok(new List<TeacherLectureDto>());
+
+        var classIds = slots.Select(t => t.ClassRoomId).Distinct().ToList();
+        var students = await _db.Students.AsNoTracking()
+            .Where(s => classIds.Contains(s.ClassRoomId) && s.Status == StudentStatus.Active)
+            .Select(s => new { s.Id, s.ClassRoomId })
+            .ToListAsync();
+        var activeIds = students.Select(s => s.Id).ToHashSet();
+        var marks = await _db.Attendances.AsNoTracking()
+            .Where(a => classIds.Contains(a.ClassRoomId) && a.Date >= targetDate && a.Date < nextDate)
+            .Select(a => new { a.ClassRoomId, a.PeriodNumber, a.StudentId })
+            .ToListAsync();
+
+        var result = slots.Select(t =>
+        {
+            var lectureMarks = marks.Where(m => m.ClassRoomId == t.ClassRoomId && m.PeriodNumber == t.PeriodNumber).ToList();
+            return new TeacherLectureDto
+            {
+                TimetableEntryId = t.Id,
+                ClassRoomId = t.ClassRoomId,
+                ClassName = t.ClassRoom?.FullName ?? "Class",
+                SubjectId = t.SubjectId,
+                SubjectName = t.Subject?.Name ?? "Subject",
+                PeriodNumber = t.PeriodNumber,
+                StartTime = t.StartTime.ToString(@"hh\:mm"),
+                EndTime = t.EndTime.ToString(@"hh\:mm"),
+                RoomNumber = t.RoomNumber,
+                TotalStudents = students.Count(s => s.ClassRoomId == t.ClassRoomId),
+                MarkedCount = lectureMarks.Count(m => activeIds.Contains(m.StudentId)),
+                IsMarked = lectureMarks.Count > 0
+            };
+        }).ToList();
+
+        return Ok(result);
     }
 
     private async Task<Dictionary<string, string>> MarkerNamesAsync(List<string> emails)

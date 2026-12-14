@@ -331,9 +331,47 @@ export interface ClassAttendanceSummary {
   presentPercentage: number;
   isMarked?: boolean;
   records: AttendanceRecord[];
+  /** The lecture shown (0 = whole-day marks from before lecture-wise attendance). */
+  periodNumber?: number;
+  subjectName?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
 }
 
 export type AttendanceStatusName = 'Present' | 'Absent' | 'Late' | 'Leave';
+
+/** One lecture of a class on a day (HOD view). */
+export interface LectureAttendance {
+  periodNumber: number;
+  timetableEntryId?: string | null;
+  subjectName: string;
+  teacherName?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  isMarked: boolean;
+  markedCount: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  leaveCount: number;
+  markedBy?: string | null;
+}
+
+/** One lecture in the signed-in teacher's timetable on a day. */
+export interface TeacherLecture {
+  timetableEntryId: string;
+  classRoomId: string;
+  className: string;
+  subjectId: string;
+  subjectName: string;
+  periodNumber: number;
+  startTime: string;
+  endTime: string;
+  roomNumber?: string | null;
+  totalStudents: number;
+  markedCount: number;
+  isMarked: boolean;
+}
 
 export interface ClassAttendanceOverview {
   classRoomId: string;
@@ -350,6 +388,9 @@ export interface ClassAttendanceOverview {
   presentPercentage: number;
   isMarked: boolean;
   markedBy?: string | null;
+  lecturesScheduled: number;
+  lecturesMarked: number;
+  lectures: LectureAttendance[];
 }
 
 export interface TeacherDayAttendance {
@@ -659,6 +700,8 @@ export interface TimetableEntry {
   startTime: string;
   endTime: string;
   roomNumber?: string;
+  /** Teacher dashboard only: whether today's attendance for this lecture is marked. */
+  isAttendanceMarked?: boolean | null;
 }
 
 export interface AdminDashboardData {

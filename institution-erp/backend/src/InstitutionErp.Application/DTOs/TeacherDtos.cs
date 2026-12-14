@@ -76,6 +76,8 @@ public class TimetableEntryDto
     public string StartTime { get; set; } = string.Empty;
     public string EndTime { get; set; } = string.Empty;
     public string? RoomNumber { get; set; }
+    /// <summary>Teacher dashboard only: whether today's attendance for this lecture is marked.</summary>
+    public bool? IsAttendanceMarked { get; set; }
 }
 
 public record CreateTimetableEntryRequest(

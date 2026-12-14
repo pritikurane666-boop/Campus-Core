@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { attendanceApi, academicApi, dashboardApi, studentsApi } from '../../api/endpoints';
-import { useAuth } from '../../store/authContext';
+import { attendanceApi, studentsApi } from '../../api/endpoints';
 import {
   CheckCircle2,
   XCircle,
@@ -18,12 +17,13 @@ import {
   CalendarOff,
   AlertCircle,
   Eye,
+  BookOpen,
 } from 'lucide-react';
 import { Skeleton } from '../../components/common/Skeleton';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { toast } from '../../utils/feedback';
-import { classOptionLabel, formatDate, plural, sortByRoll, sortClasses } from '../../utils/format';
-import type { AttendanceStatusName } from '../../types';
+import { formatDate, plural, sortByRoll } from '../../utils/format';
+import type { AttendanceStatusName, TeacherLecture } from '../../types';
 
 type MarkStatus = AttendanceStatusName | 'Unmarked';
 
@@ -36,15 +36,11 @@ interface RollRow {
 }
 
 const EMPTY_GUID = '00000000-0000-0000-0000-000000000000';
-const LAST_CLASS_KEY = 'campuscore.attendance.lastClassId';
 
-const readLastClass = () => {
-  try {
-    return window.localStorage.getItem(LAST_CLASS_KEY) || '';
-  } catch {
-    return '';
-  }
-};
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** Weekday of a yyyy-mm-dd date, read as a calendar date (no timezone shift). */
+const weekdayOf = (iso: string) => WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+const lectureLabel = (l: TeacherLecture) => `Lecture ${l.periodNumber} · ${l.subjectName} · ${l.className}`;
 
 /** Look of each status, shared by the cards, the list buttons and the counts. */
 const STATUS_STYLE: Record<AttendanceStatusName, { label: string; card: string; button: string; icon: React.ElementType }> = {
@@ -78,56 +74,42 @@ const STATUSES: AttendanceStatusName[] = ['Present', 'Absent', 'Late', 'Leave'];
 
 export const MarkAttendancePage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { hasRole } = useAuth();
-  // The class list API returns every class to an HOD, so an HOD who also teaches needs the
-  // teacher's own list (the classes they are allocated to, including as class teacher).
-  const isHod = hasRole('HOD');
   const [searchParams] = useSearchParams();
-  const initialClassId = searchParams.get('classId') || '';
+  // A dashboard link can open a lecture (?lecture=) or the first lecture of a class (?classId=).
+  const linkedLectureId = searchParams.get('lecture') || '';
+  const linkedClassId = searchParams.get('classId') || '';
 
-  const [selectedClassId, setSelectedClassId] = useState(initialClassId);
   // Same "today" the server uses for its same-day rule (UTC date).
   const [todayIso] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedDate, setSelectedDate] = useState(todayIso);
+  const [selectedLectureId, setSelectedLectureId] = useState(linkedLectureId);
   const [viewStyle, setViewStyle] = useState<'cards' | 'table'>('cards');
   const [isEditing, setIsEditing] = useState(false);
   const [attendanceRecords, setAttendanceRecords] = useState<RollRow[]>([]);
   // Attendance can only be marked or changed on the same day; earlier days are view only.
   const isPastDate = selectedDate < todayIso;
 
-  // Teachers only get the classes they teach from the API.
-  const { data: rawClasses } = useQuery({
-    queryKey: ['classes-list'],
-    queryFn: academicApi.getClasses,
+  // The teacher's own lectures that day, straight from the timetable.
+  const { data: lectures, isLoading: isLecturesLoading } = useQuery({
+    queryKey: ['my-lectures', selectedDate],
+    queryFn: () => attendanceApi.getMyLectures(selectedDate),
   });
-  const { data: teacherDash } = useQuery({
-    queryKey: ['teacher-dashboard'],
-    queryFn: dashboardApi.getTeacher,
-    enabled: isHod,
-  });
-  const classes = useMemo(() => {
-    if (!isHod) return sortClasses(rawClasses);
-    if (!teacherDash) return [];
-    const mine = new Set(teacherDash.classesToMarkAttendance.map((c) => c.id));
-    return sortClasses((rawClasses ?? []).filter((c) => mine.has(c.id)));
-  }, [rawClasses, teacherDash, isHod]);
 
   useEffect(() => {
-    if (classes.length === 0) return;
-    if (selectedClassId && classes.some((c) => c.id === selectedClassId)) return;
-    // Reopen the class used last time, otherwise the first of the teacher's classes.
-    const last = readLastClass();
-    setSelectedClassId(classes.some((c) => c.id === last) ? last : classes[0].id);
-  }, [classes, selectedClassId]);
-
-  useEffect(() => {
-    if (!selectedClassId) return;
-    try {
-      window.localStorage.setItem(LAST_CLASS_KEY, selectedClassId);
-    } catch {
-      /* private mode: nothing to remember */
+    if (!lectures) return;
+    if (selectedLectureId && lectures.some((l) => l.timetableEntryId === selectedLectureId)) return;
+    if (lectures.length === 0) {
+      if (selectedLectureId) setSelectedLectureId('');
+      return;
     }
-  }, [selectedClassId]);
+    // Open the linked class's lecture, else the first lecture still to be marked, else the first one.
+    const pool = linkedClassId ? lectures.filter((l) => l.classRoomId === linkedClassId) : [];
+    const candidates = pool.length > 0 ? pool : lectures;
+    setSelectedLectureId((candidates.find((l) => !l.isMarked) ?? candidates[0]).timetableEntryId);
+  }, [lectures, selectedLectureId, linkedClassId]);
+
+  const selectedLecture = lectures?.find((l) => l.timetableEntryId === selectedLectureId);
+  const selectedClassId = selectedLecture?.classRoomId ?? '';
 
   const { data: studentsData, isLoading: isStudentsLoading } = useQuery({
     queryKey: ['students-class-att', selectedClassId],
@@ -136,9 +118,9 @@ export const MarkAttendancePage: React.FC = () => {
   });
 
   const { data: existingAttendance } = useQuery({
-    queryKey: ['attendance-existing', selectedClassId, selectedDate],
-    queryFn: () => attendanceApi.getClass(selectedClassId, selectedDate),
-    enabled: !!selectedClassId,
+    queryKey: ['attendance-existing', selectedClassId, selectedDate, selectedLectureId],
+    queryFn: () => attendanceApi.getClass(selectedClassId, selectedDate, { timetableEntryId: selectedLectureId }),
+    enabled: !!selectedClassId && !!selectedLectureId,
   });
 
   const savedRecords = (existingAttendance?.records ?? []).filter((r) => r.id && r.id !== EMPTY_GUID);
@@ -146,7 +128,7 @@ export const MarkAttendancePage: React.FC = () => {
 
   useEffect(() => {
     setIsEditing(false);
-  }, [selectedClassId, selectedDate]);
+  }, [selectedLectureId, selectedDate]);
 
   /** The roll as last saved; students with no saved record start unmarked (never silently Present). */
   const buildRoll = (): RollRow[] =>
@@ -162,23 +144,29 @@ export const MarkAttendancePage: React.FC = () => {
     });
 
   useEffect(() => {
+    if (!selectedLectureId) {
+      setAttendanceRecords([]);
+      return;
+    }
     if (!studentsData?.items) return;
     setAttendanceRecords(buildRoll());
     // buildRoll only reads the two query results listed here.
-  }, [studentsData, existingAttendance]);
+  }, [studentsData, existingAttendance, selectedLectureId]);
 
   const markMutation = useMutation({
     mutationFn: (data: Parameters<typeof attendanceApi.mark>[0]) => attendanceApi.mark(data),
     onSuccess: (_res, sent) => {
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['attendance-existing', selectedClassId, selectedDate] });
+      queryClient.invalidateQueries({ queryKey: ['attendance-existing', selectedClassId, selectedDate, selectedLectureId] });
+      queryClient.invalidateQueries({ queryKey: ['my-lectures'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-overview'] });
       // The API notifies only students who are newly marked absent.
       const notified = sent.records.filter(
         (r) => r.status === 'Absent' && savedRecords.find((s) => s.studentId === r.studentId)?.status !== 'Absent'
       ).length;
-      const base = isAlreadyMarked ? 'Attendance updated.' : 'Attendance saved.';
+      const what = selectedLecture ? `Lecture ${selectedLecture.periodNumber} (${selectedLecture.subjectName})` : 'Attendance';
+      const base = isAlreadyMarked ? `${what} updated.` : `${what} saved.`;
       const message =
         notified > 0 ? `${base} ${plural(notified, 'absent student')} will get an absence notice.` : base;
       toast.success(message);
@@ -245,9 +233,11 @@ export const MarkAttendancePage: React.FC = () => {
       toast.error(`${unmarkedCount} of ${totalCount} students are not marked yet.`);
       return;
     }
+    if (!selectedLecture) return;
     markMutation.mutate({
       classRoomId: selectedClassId,
       date: selectedDate,
+      timetableEntryId: selectedLecture.timetableEntryId,
       records: attendanceRecords.map((r) => ({
         studentId: r.studentId,
         status: r.status,
@@ -256,7 +246,6 @@ export const MarkAttendancePage: React.FC = () => {
     });
   };
 
-  const selectedClass = classes.find((c) => c.id === selectedClassId);
   const canEdit = !isPastDate && (!isAlreadyMarked || isEditing);
   const showSaveBar = canEdit && totalCount > 0;
 
@@ -317,8 +306,8 @@ export const MarkAttendancePage: React.FC = () => {
               : isAlreadyMarked
               ? isEditing
                 ? 'Change any student, then tap Update attendance at the bottom.'
-                : "Today's attendance is saved. To change it, tap the Edit attendance button."
-              : 'Tap a student to mark them Present; tap again for Absent. Use the List view for Late or Leave.'}
+                : "This lecture's attendance is saved. To change it, tap the Edit attendance button."
+              : 'Pick a lecture from your timetable, then tap a student to mark them Present; tap again for Absent. Use the List view for Late or Leave.'}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -406,25 +395,73 @@ export const MarkAttendancePage: React.FC = () => {
         </div>
       )}
 
-      {/* Class, date and counts */}
-      <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-4 lg:grid-cols-4 shadow-sm">
-        <div>
-          <label htmlFor="att-class" className="block text-xs font-semibold text-slate-700">Class</label>
-          <select
-            id="att-class"
-            value={selectedClassId}
-            onChange={(e) => setSelectedClassId(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
-          >
-            {classes.length === 0 && <option value="">No classes assigned to you</option>}
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {classOptionLabel(c)}
-              </option>
-            ))}
-          </select>
+      {/* The day's lectures from the teacher's timetable */}
+      <section aria-labelledby="att-lectures" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="att-lectures" className="text-sm font-bold text-slate-900">
+            Your lectures on {weekdayOf(selectedDate)}, {formatDate(selectedDate)}
+          </h2>
+          {lectures && lectures.length > 0 && (
+            <p className="text-xs text-slate-500">
+              {lectures.filter((l) => l.isMarked).length} of {plural(lectures.length, 'lecture')} marked
+            </p>
+          )}
         </div>
+        {isLecturesLoading ? (
+          <div className="mt-3 flex gap-2">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <Skeleton key={i} className="h-20 w-44 rounded-lg" />
+            ))}
+          </div>
+        ) : lectures && lectures.length > 0 ? (
+          <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="radiogroup" aria-label="Lecture">
+            {lectures.map((l) => {
+              const active = l.timetableEntryId === selectedLectureId;
+              return (
+                <button
+                  key={l.timetableEntryId}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={`${lectureLabel(l)}, ${l.startTime} to ${l.endTime}: ${l.isMarked ? 'marked' : 'not marked'}`}
+                  onClick={() => setSelectedLectureId(l.timetableEntryId)}
+                  className={`min-w-[11rem] shrink-0 rounded-lg border-2 p-3 text-left transition focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-300 ${
+                    active ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 bg-white hover:border-indigo-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">Lecture {l.periodNumber}</span>
+                    {l.isMarked ? (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                        <CheckCircle2 className="h-3 w-3" /> Marked
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">To mark</span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-sm font-bold text-slate-900 truncate">{l.subjectName}</p>
+                  <p className="text-xs font-semibold text-slate-700 truncate">{l.className}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {l.startTime}–{l.endTime}
+                    {l.roomNumber ? ` · Room ${l.roomNumber}` : ''}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+            <BookOpen className="h-5 w-5 shrink-0 text-slate-400" />
+            <span>
+              You have no lectures on {weekdayOf(selectedDate)} in the timetable. Attendance is marked lecture by lecture, so ask
+              the HOD to add your lectures to the timetable if this looks wrong.
+            </span>
+          </div>
+        )}
+      </section>
 
+      {/* Date and counts */}
+      <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-4 lg:grid-cols-3 shadow-sm">
         <div>
           <label htmlFor="att-date" className="block text-xs font-semibold text-slate-700">Date</label>
           <input
@@ -522,7 +559,7 @@ export const MarkAttendancePage: React.FC = () => {
             })}
           </div>
         ) : (
-          <EmptyRoll className={selectedClass ? classOptionLabel(selectedClass) : undefined} />
+          selectedLecture && <EmptyRoll className={selectedLecture.className} />
         )
       ) : (
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
@@ -563,7 +600,7 @@ export const MarkAttendancePage: React.FC = () => {
               </div>
             ))
           ) : (
-            <EmptyRoll className={selectedClass ? classOptionLabel(selectedClass) : undefined} />
+            selectedLecture && <EmptyRoll className={selectedLecture.className} />
           )}
         </div>
       )}
