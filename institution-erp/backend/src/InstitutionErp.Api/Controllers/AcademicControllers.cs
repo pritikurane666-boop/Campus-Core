@@ -356,6 +356,13 @@ public class ClassesController : ControllerBase
             return BadRequest(new { message = $"Cannot delete class with {activeStudents} active students. Please reassign or graduate students first." });
         }
 
+        var pendingApplications = await _db.Admissions.CountAsync(a => a.DesiredClassRoomId == id &&
+            (a.Status == AdmissionStatus.Submitted || a.Status == AdmissionStatus.UnderReview || a.Status == AdmissionStatus.Waitlisted));
+        if (pendingApplications > 0)
+        {
+            return BadRequest(new { message = $"{pendingApplications} admission application(s) are still waiting for this class. Approve, reject or move them before deleting the class." });
+        }
+
         // Clean up linked timetable, allocations, subjects
         if (cr.TimetableEntries.Any()) _db.TimetableEntries.RemoveRange(cr.TimetableEntries);
         if (cr.Allocations.Any()) _db.TeacherAllocations.RemoveRange(cr.Allocations);
@@ -979,6 +986,12 @@ public class SubjectsController : ControllerBase
             .FirstOrDefaultAsync(s => s.Id == id);
 
         if (s == null) return NotFound(new { message = "Subject not found." });
+
+        var examCount = await _db.ExamSubjects.CountAsync(es => es.SubjectId == id);
+        if (examCount > 0)
+        {
+            return BadRequest(new { message = $"\"{s.Name}\" is used in {examCount} exam(s). Remove it from those exams first." });
+        }
 
         // Clean up linked ClassSubjects, Allocations, Timetable
         if (s.ClassSubjects.Any()) _db.ClassSubjects.RemoveRange(s.ClassSubjects);

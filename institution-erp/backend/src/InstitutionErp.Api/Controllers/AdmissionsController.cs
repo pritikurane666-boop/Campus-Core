@@ -76,8 +76,11 @@ public class AdmissionsController : ControllerBase
         {
             return BadRequest(new { message = "This email already belongs to an account. Use a different email, or sign in if you are already enrolled." });
         }
+        // Only applications the HOD can actually see count: one whose class was deleted is hidden from
+        // the admissions list, so it must not block a new application either.
         var hasPending = await _db.Admissions.AnyAsync(a =>
             a.Email.ToLower() == lowerEmail &&
+            _db.Classes.Any(c => c.Id == a.DesiredClassRoomId) &&
             (a.Status == AdmissionStatus.Submitted || a.Status == AdmissionStatus.UnderReview || a.Status == AdmissionStatus.Waitlisted));
         if (hasPending)
         {
