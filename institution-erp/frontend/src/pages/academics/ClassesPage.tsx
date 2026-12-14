@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { academicApi, teachersApi } from '../../api/endpoints';
-import { ClassRoom, ClassRoomInput, Department, Subject } from '../../types';
+import { AcademicYear, ClassRoom, ClassRoomInput, Department, Subject } from '../../types';
 import Modal from '../../components/ui/Modal';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { Skeleton } from '../../components/common/Skeleton';
@@ -23,12 +23,13 @@ import {
   Pencil,
   Building2,
   FolderOpen,
+  CalendarDays,
 } from 'lucide-react';
 
 import { useAuth } from '../../store/authContext';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { sortByRoll, sortClasses, classOptionLabel, plural } from '../../utils/format';
+import { sortByRoll, sortClasses, classOptionLabel, plural, formatDate } from '../../utils/format';
 
 export const ClassesPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -40,6 +41,8 @@ export const ClassesPage: React.FC = () => {
   const [isAddClassModalOpen, setIsAddClassModalOpen] = useState(false);
   const [isAddSubjectModalOpen, setIsAddSubjectModalOpen] = useState(false);
   const [isSubjectsListOpen, setIsSubjectsListOpen] = useState(false);
+  const [isYearsOpen, setIsYearsOpen] = useState(false);
+  const [yearForm, setYearForm] = useState<{ id?: string; name: string; startDate: string; endDate: string; isActive: boolean } | null>(null);
   const [selectedClass, setSelectedClass] = useState<ClassRoom | null>(null);
   const [activeModalTab, setActiveModalTab] = useState<'subjects' | 'students'>('subjects');
   const [studentSearch, setStudentSearch] = useState('');
@@ -317,6 +320,57 @@ export const ClassesPage: React.FC = () => {
       tone: 'danger',
     });
     if (ok) deleteSubjectMutation.mutate(subject.id);
+  };
+
+  const saveYearMutation = useMutation({
+    mutationFn: (f: { id?: string; name: string; startDate: string; endDate: string; isActive: boolean }) => {
+      const body = { name: f.name.trim(), startDate: `${f.startDate}T00:00:00Z`, endDate: `${f.endDate}T00:00:00Z`, isActive: f.isActive };
+      return f.id ? academicApi.updateYear(f.id, body) : academicApi.createYear(body);
+    },
+    onSuccess: (_d, f) => {
+      queryClient.invalidateQueries({ queryKey: ['academic-years'] });
+      queryClient.invalidateQueries({ queryKey: ['classes-list'] });
+      setYearForm(null);
+      toast.success(f.id ? 'Academic year updated.' : 'Academic year added.');
+    },
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
+
+  const deleteYearMutation = useMutation({
+    mutationFn: (id: string) => academicApi.deleteYear(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['academic-years'] });
+      toast.success('Academic year deleted.');
+    },
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
+
+  const newYearForm = () => {
+    const y = new Date().getFullYear();
+    return { name: `${y}-${y + 1}`, startDate: `${y}-06-01`, endDate: `${y + 1}-05-31`, isActive: true };
+  };
+
+  const handleSaveYear = () => {
+    if (!yearForm) return;
+    if (!yearForm.name.trim() || !yearForm.startDate || !yearForm.endDate) {
+      toast.error('Enter a name, start date and end date.');
+      return;
+    }
+    if (yearForm.endDate <= yearForm.startDate) {
+      toast.error('The end date must be after the start date.');
+      return;
+    }
+    saveYearMutation.mutate(yearForm);
+  };
+
+  const handleDeleteYear = async (y: AcademicYear) => {
+    const ok = await confirmDialog({
+      title: `Delete the academic year "${y.name}"?`,
+      message: 'This only works when no classes use it.',
+      confirmLabel: 'Delete year',
+      tone: 'danger',
+    });
+    if (ok) deleteYearMutation.mutate(y.id);
   };
 
   const createSubjectMutation = useMutation({
@@ -658,6 +712,13 @@ export const ClassesPage: React.FC = () => {
             >
               <BookOpen className="h-4 w-4 text-indigo-600" />
               New Subject
+            </button>
+            <button
+              onClick={() => setIsYearsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition"
+            >
+              <CalendarDays className="h-4 w-4 text-indigo-600" />
+              Academic Years ({years?.length ?? 0})
             </button>
             <button
               onClick={() => setIsSubjectsListOpen(true)}
@@ -1441,6 +1502,119 @@ export const ClassesPage: React.FC = () => {
       )}
 
       {/* Create Subject Modal */}
+      {isYearsOpen && (
+        <Modal
+          isOpen={isYearsOpen}
+          onClose={() => { setIsYearsOpen(false); setYearForm(null); }}
+          title="Academic years"
+          size="md"
+        >
+          <div className="space-y-4">
+            {years && years.length > 0 ? (
+              <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                {[...years].sort((a, b) => b.startDate.localeCompare(a.startDate)).map((y) => (
+                  <li key={y.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-800">
+                        {y.name}{' '}
+                        {y.isActive && <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Active</span>}
+                      </p>
+                      <p className="text-xs text-slate-500">{formatDate(y.startDate)} to {formatDate(y.endDate)}</p>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setYearForm({ id: y.id, name: y.name, startDate: y.startDate.slice(0, 10), endDate: y.endDate.slice(0, 10), isActive: y.isActive })}
+                        aria-label={`Edit academic year ${y.name}`}
+                        className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteYear(y)}
+                        disabled={deleteYearMutation.isPending}
+                        aria-label={`Delete academic year ${y.name}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500">No academic years yet. Add one to start creating classes.</p>
+            )}
+
+            {yearForm ? (
+              <form
+                onSubmit={(e) => { e.preventDefault(); handleSaveYear(); }}
+                className="space-y-3 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3"
+              >
+                <p className="text-xs font-bold text-indigo-900">{yearForm.id ? 'Edit academic year' : 'New academic year'}</p>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Name
+                  <input
+                    value={yearForm.name}
+                    onChange={(e) => setYearForm({ ...yearForm, name: e.target.value })}
+                    placeholder="e.g. 2026-2027"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  />
+                </label>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Starts on
+                    <input
+                      type="date"
+                      value={yearForm.startDate}
+                      onChange={(e) => setYearForm({ ...yearForm, startDate: e.target.value })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Ends on
+                    <input
+                      type="date"
+                      value={yearForm.endDate}
+                      onChange={(e) => setYearForm({ ...yearForm, endDate: e.target.value })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                  </label>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={yearForm.isActive}
+                    onChange={(e) => setYearForm({ ...yearForm, isActive: e.target.checked })}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  Active (classes, fees and admissions use active years)
+                </label>
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setYearForm(null)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={saveYearMutation.isPending} className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+                    {saveYearMutation.isPending ? 'Saving...' : 'Save year'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setYearForm(newYearForm())}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+              >
+                <Plus className="h-4 w-4" />
+                Add academic year
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
+
       {isSubjectsListOpen && (
         <Modal
           isOpen={isSubjectsListOpen}
