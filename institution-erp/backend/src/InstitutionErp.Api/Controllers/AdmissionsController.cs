@@ -550,7 +550,7 @@ public class AdmissionsController : ControllerBase
                         // Line the restored fees up with the class's current fee plan (paid rows are kept).
                         await FeeAssignment.SyncStudentsAsync(_db, new[] { existingStudent.Id });
 
-                        // Send email notification without plaintext password
+                        // Send the enrolment email with the login details
                         try
                         {
                             var className = admission.DesiredClassRoom?.FullName ?? "Enrolled Class";
@@ -563,7 +563,8 @@ public class AdmissionsController : ControllerBase
                                     <div style=""background: #ffffff; border: 1px solid #e2e8f0; border-top: none; border-radius: 0 0 12px 12px; padding: 24px;"">
                                         <p style=""font-size: 15px;"">Dear <strong>{admission.FirstName} {admission.LastName}</strong>,</p>
                                         <p>Congratulations! Your admission application (<strong>{admission.ReferenceNumber}</strong>) has been formally approved and you have been officially enrolled into <strong>{className}</strong>.</p>
-                                        <p>Your student ID is <strong>{existingStudent.StudentRegistrationNumber}</strong>. Your temporary login password has been issued directly to the administrator on a secure credential slip. Please contact your administrator to receive your one-time temporary password, then sign in and change your password.</p>
+                                        <p>Your student ID is <strong>{existingStudent.StudentRegistrationNumber}</strong>.</p>
+<div style=""background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin: 16px 0;""><p style=""margin: 0 0 6px; font-size: 13px; color: #64748b;"">Your login details</p><p style=""margin: 0;"">Email: <strong>{System.Net.WebUtility.HtmlEncode(admission.Email)}</strong></p><p style=""margin: 4px 0 0;"">Password: <strong>{System.Net.WebUtility.HtmlEncode(newStudentPass)}</strong></p></div><p style=""font-size: 13px; color: #64748b;"">Please change your password after you sign in, and don't share it with anyone.</p>
                                         <div style=""text-align: center; margin: 28px 0;"">
                                             <a href=""/login"" style=""background: #4f46e5; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px; display: inline-block;"">Sign In to Student Portal</a>
                                         </div>
@@ -704,7 +705,8 @@ public class AdmissionsController : ControllerBase
                                 <div style=""background: #ffffff; border: 1px solid #e2e8f0; border-top: none; border-radius: 0 0 12px 12px; padding: 24px;"">
                                     <p style=""font-size: 15px;"">Dear <strong>{admission.FirstName} {admission.LastName}</strong>,</p>
                                     <p>Congratulations! Your admission application (<strong>{admission.ReferenceNumber}</strong>) has been formally approved and you have been officially enrolled into <strong>{className}</strong>.</p>
-                                    <p>Your student ID is <strong>{regNo}</strong>. Your temporary login password has been issued directly to the administrator on a secure credential slip. Please contact your administrator to receive your one-time temporary password, then sign in and change your password.</p>
+                                    <p>Your student ID is <strong>{regNo}</strong>.</p>
+<div style=""background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin: 16px 0;""><p style=""margin: 0 0 6px; font-size: 13px; color: #64748b;"">Your login details</p><p style=""margin: 0;"">Email: <strong>{System.Net.WebUtility.HtmlEncode(admission.Email)}</strong></p><p style=""margin: 4px 0 0;"">Password: <strong>{System.Net.WebUtility.HtmlEncode(newStudentPass)}</strong></p></div><p style=""font-size: 13px; color: #64748b;"">Please change your password after you sign in, and don't share it with anyone.</p>
                                     <div style=""text-align: center; margin: 28px 0;"">
                                         <a href=""/login"" style=""background: #4f46e5; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px; display: inline-block;"">Sign In to Student Portal</a>
                                     </div>

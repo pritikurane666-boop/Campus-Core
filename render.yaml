@@ -52,6 +52,6 @@ services:
       - key: Supabase__StorageBucket
         value: campuscore-documents
       - key: App__FrontendBaseUrl
-        value: "https://institue-erp.vercel.app"
+        value: "https://campuscore-one.vercel.app"
       - key: Cors__AllowedOrigins
         value: "https://institue-erp.vercel.app,https://campuscore.vercel.app,http://localhost:3000"
