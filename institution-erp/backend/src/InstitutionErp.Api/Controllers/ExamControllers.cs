@@ -262,37 +262,24 @@ public class ExamsController : ControllerBase
                 .Where(cs => cs.ClassRoomId == request.ClassRoomId)
                 .ToListAsync();
 
-            if (classSubjects.Any())
+            if (!classSubjects.Any())
             {
-                int dayOffset = 0;
-                foreach (var cs in classSubjects)
-                {
-                    exam.ExamSubjects.Add(new ExamSubject
-                    {
-                        SubjectId = cs.SubjectId,
-                        MaxMarks = 100,
-                        PassMarks = 35,
-                        ExamDate = exam.StartDate.AddDays(dayOffset)
-                    });
-                    dayOffset += 1;
-                }
+                return BadRequest(new { message = $"{classroom.FullName} has no subjects yet. Add subjects to the class on the Classes page, then schedule the exam." });
             }
-            else
+
+            // One subject a day from the start date, never past the end date.
+            int dayOffset = 0;
+            foreach (var cs in classSubjects)
             {
-                // If no specific ClassSubjects assigned yet, auto-populate from institution subjects so exam is fully ready
-                var allSubjects = await _db.Subjects.ToListAsync();
-                int dayOffset = 0;
-                foreach (var s in allSubjects)
+                var day = exam.StartDate.AddDays(dayOffset);
+                exam.ExamSubjects.Add(new ExamSubject
                 {
-                    exam.ExamSubjects.Add(new ExamSubject
-                    {
-                        SubjectId = s.Id,
-                        MaxMarks = 100,
-                        PassMarks = 35,
-                        ExamDate = exam.StartDate.AddDays(dayOffset)
-                    });
-                    dayOffset += 1;
-                }
+                    SubjectId = cs.SubjectId,
+                    MaxMarks = 100,
+                    PassMarks = 35,
+                    ExamDate = day > exam.EndDate ? exam.EndDate : day
+                });
+                dayOffset += 1;
             }
         }
 

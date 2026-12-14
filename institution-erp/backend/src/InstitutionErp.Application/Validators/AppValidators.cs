@@ -73,9 +73,10 @@ public class CreateExamRequestValidator : AbstractValidator<CreateExamRequest>
     {
         RuleFor(x => x.Name).NotEmpty().MaximumLength(100);
         RuleFor(x => x.ClassRoomId).NotEmpty();
-        RuleFor(x => x.AcademicYearId).NotEmpty();
-        RuleFor(x => x.EndDate).GreaterThanOrEqualTo(x => x.StartDate);
-        RuleFor(x => x.Subjects).NotEmpty();
+        // Academic year and subjects are optional: the exam takes the class's year and, when no subjects
+        // are sent, every subject linked to the class.
+        RuleFor(x => x.EndDate).GreaterThanOrEqualTo(x => x.StartDate)
+            .WithMessage("The end date can't be before the start date.");
         RuleForEach(x => x.Subjects).ChildRules(sub =>
         {
             sub.RuleFor(s => s.MaxMarks).GreaterThan(0).WithMessage("Maximum marks must be greater than zero.");

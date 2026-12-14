@@ -849,6 +849,11 @@ export const ExamsListPage: React.FC = () => {
             </div>
           </div>
 
+          <p className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+            Every subject added to this class is included (100 marks each, pass at 35), one subject a day from the start
+            date. The class needs its subjects added on the Classes page first.
+          </p>
+
           <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
             <button
               onClick={() => setIsCreateModalOpen(false)}
