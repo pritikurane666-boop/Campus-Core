@@ -184,6 +184,7 @@ export interface TeacherAllocation {
   teacherName: string;
   classRoomId: string;
   className: string;
+  classDepartmentName?: string | null;
   subjectId: string;
   subjectName: string;
   isClassTeacher: boolean;
@@ -224,6 +225,7 @@ export interface Student {
   admissionDate: string;
   classRoomId: string;
   className: string;
+  classDepartmentName?: string | null;
   guardianName?: string;
   guardianPhone?: string;
   guardianEmail?: string;
@@ -379,6 +381,7 @@ export interface StudentAttendanceSummary {
   studentName: string;
   rollNumber: string;
   className: string;
+  classDepartmentName?: string | null;
   totalDays: number;
   presentDays: number;
   absentDays: number;
@@ -622,10 +625,12 @@ export interface Notice {
   audience: 'All' | 'HOD' | 'Teacher' | 'Student' | 'SpecificClass';
   targetClassRoomId?: string;
   targetClassName?: string;
+  targetClassDepartmentName?: string | null;
   expiryDate?: string;
   attachmentUrl?: string;
   isPinned: boolean;
   postedBy: string;
+  postedByName?: string;
   createdAt: string;
 }
 
@@ -665,7 +670,7 @@ export interface AdminDashboardData {
   totalPendingFees: number;
   attendanceTrend30Days: { label: string; value: number }[];
   monthlyFeeCollectionTrend: { label: string; value: number }[];
-  classWiseStrength: { className: string; studentCount: number }[];
+  classWiseStrength: { className: string; studentCount: number; departmentName?: string | null }[];
   recentAdmissions: Admission[];
   lowAttendanceStudents: StudentAttendanceSummary[];
 }
@@ -695,6 +700,7 @@ export interface ParentStudentDashboardData {
   studentName: string;
   rollNumber: string;
   className: string;
+  classDepartmentName?: string | null;
   classRoomId?: string;
   phoneNumber?: string;
   guardianName?: string;
@@ -711,6 +717,8 @@ export interface AuditLog {
   id: string;
   userId?: string;
   userEmail?: string;
+  actorName?: string | null;
+  recordLabel?: string | null;
   action: string;
   entityName: string;
   entityId?: string;

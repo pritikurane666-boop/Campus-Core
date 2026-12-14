@@ -45,6 +45,7 @@ public class ParentStudentDashboardDto
     public string StudentName { get; set; } = string.Empty;
     public string RollNumber { get; set; } = string.Empty;
     public string ClassName { get; set; } = string.Empty;
+    public string? ClassDepartmentName { get; set; }
     public Guid ClassRoomId { get; set; }
     public string? PhoneNumber { get; set; }
     public string? GuardianName { get; set; }
@@ -58,5 +59,5 @@ public class ParentStudentDashboardDto
 }
 
 public record ChartDataPoint(string Label, decimal Value);
-public record ClassStrengthDataPoint(string ClassName, int StudentCount);
+public record ClassStrengthDataPoint(string ClassName, int StudentCount, string? DepartmentName = null);
 public record ClassDuesDataPoint(string ClassName, decimal DueAmount);

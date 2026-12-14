@@ -21,6 +21,7 @@ public class StudentDto
     public DateTime AdmissionDate { get; set; }
     public Guid ClassRoomId { get; set; }
     public string ClassName { get; set; } = string.Empty;
+    public string? ClassDepartmentName { get; set; }
     public string? GuardianName { get; set; }
     public string? GuardianPhone { get; set; }
     public string? GuardianEmail { get; set; }

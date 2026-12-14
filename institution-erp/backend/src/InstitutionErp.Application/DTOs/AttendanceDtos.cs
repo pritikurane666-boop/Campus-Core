@@ -32,6 +32,7 @@ public class StudentAttendanceSummaryDto
     public string StudentName { get; set; } = string.Empty;
     public string RollNumber { get; set; } = string.Empty;
     public string ClassName { get; set; } = string.Empty;
+    public string? ClassDepartmentName { get; set; }
     public int TotalDays { get; set; }
     public int PresentDays { get; set; }
     public int AbsentDays { get; set; }

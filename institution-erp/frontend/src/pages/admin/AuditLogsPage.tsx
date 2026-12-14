@@ -120,6 +120,7 @@ const parseJson = (text?: string | null): unknown => {
  * (name, full name, title, email…). The API only sends the record's id, which means nothing to people.
  */
 const recordName = (log: AuditLog): string => {
+  if (log.recordLabel) return log.recordLabel;
   for (const raw of [log.newValuesJson, log.oldValuesJson]) {
     const v = parseJson(raw);
     if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
@@ -140,6 +141,10 @@ const recordName = (log: AuditLog): string => {
   }
   return '';
 };
+
+/** The person's name when the API knows the account, else their email, else "Not signed in". */
+const actorLabel = (log: AuditLog) =>
+  log.actorName || (log.userEmail && log.userEmail !== 'Anonymous' ? log.userEmail : log.userId ? 'Unknown user' : 'Not signed in');
 
 const prettyJson = (text: string) => {
   const v = parseJson(text);
@@ -183,7 +188,8 @@ export const AuditLogsPage: React.FC = () => {
       header: 'Who',
       accessor: (row: AuditLog) => (
         <div>
-          <p className="font-semibold text-slate-900 break-all">{row.userEmail || 'System'}</p>
+          <p className="font-semibold text-slate-900 break-words">{actorLabel(row)}</p>
+          {row.actorName && row.userEmail && <p className="text-[11px] text-slate-500 break-all">{row.userEmail}</p>}
           {ipLabel(row.ipAddress) && <p className="text-[11px] text-slate-400">{ipLabel(row.ipAddress)}</p>}
         </div>
       ),
@@ -330,7 +336,7 @@ export const AuditLogsPage: React.FC = () => {
           <button type="button" onClick={() => setSelectedLog(row)} className="w-full text-left">
             <p className="text-sm font-semibold text-slate-900">{actionLabel(row.action)}</p>
             <p className="text-xs text-slate-600 break-all">
-              {row.userEmail || 'System'} · {entityLabel(row.entityName)}
+              {actorLabel(row)} · {entityLabel(row.entityName)}
               {recordName(row) ? `: ${recordName(row)}` : ''}
             </p>
             <p className="text-[11px] text-slate-400">{formatDateTime(row.createdAt)}</p>
@@ -350,7 +356,8 @@ export const AuditLogsPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-xs">
               <div>
                 <span className="text-slate-400">Who:</span>
-                <p className="font-semibold text-slate-800">{selectedLog.userEmail || 'System'}</p>
+                <p className="font-semibold text-slate-800 break-words">{actorLabel(selectedLog)}</p>
+                {selectedLog.actorName && selectedLog.userEmail && <p className="text-[11px] text-slate-500 break-all">{selectedLog.userEmail}</p>}
               </div>
               <div>
                 <span className="text-slate-400">Record:</span>

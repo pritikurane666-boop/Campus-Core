@@ -27,6 +27,10 @@ export const classOptionLabel = (c: ClassLike) => {
   return c.departmentName ? `${base} · ${c.departmentName}` : base;
 };
 
+/** "FY - A · Computer Science": a class name with its department when it has one. */
+export const classWithDepartment = (className?: string | null, departmentName?: string | null) =>
+  className ? (departmentName ? `${className} · ${departmentName}` : className) : '';
+
 const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 
 /** Formats an amount with Indian digit grouping: 500000 → "₹5,00,000". */
@@ -118,20 +122,22 @@ export const todayISO = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Who a notice is for, in plain words: "Everyone", "Students", "Class: FY - A", … */
-export const noticeAudienceLabel = (n: { audience: string; targetClassName?: string | null }) => {
-  switch (n.audience) {
-    case 'All':
-      return 'Everyone';
-    case 'Student':
-      return 'Students';
-    case 'Teacher':
-      return 'Teachers';
-    case 'HOD':
-      return 'HOD';
-    case 'SpecificClass':
-      return n.targetClassName ? `Class: ${n.targetClassName}` : 'One class';
-    default:
-      return n.targetClassName ? `Class: ${n.targetClassName}` : n.audience;
-  }
+/** One set of audience names, used by the notice list, its filter chips, the publish form and the portals. */
+export const NOTICE_AUDIENCE_NAMES: Record<string, string> = {
+  All: 'Everyone',
+  Teacher: 'Teachers',
+  Student: 'Students',
+  SpecificClass: 'One class',
+  HOD: 'HOD only',
+};
+
+/** Who a notice is for, in plain words: "Everyone", "Students", "Class: FY - A · Computer Science", … */
+export const noticeAudienceLabel = (n: {
+  audience: string;
+  targetClassName?: string | null;
+  targetClassDepartmentName?: string | null;
+}) => {
+  const cls = classWithDepartment(n.targetClassName, n.targetClassDepartmentName);
+  if (n.audience === 'SpecificClass' || n.targetClassName) return cls ? `Class: ${cls}` : NOTICE_AUDIENCE_NAMES.SpecificClass;
+  return NOTICE_AUDIENCE_NAMES[n.audience] ?? n.audience;
 };

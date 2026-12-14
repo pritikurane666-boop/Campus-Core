@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { classOptionLabel, formatINR, naturalCompare, plural, sortClasses } from '../../utils/format';
+import { classOptionLabel, classWithDepartment, formatINR, naturalCompare, plural, sortClasses } from '../../utils/format';
 export const AdminDashboardPage: React.FC = () => {
   // The strength chart only carries class names; the class list adds departments and the natural order.
   const { data: classList } = useQuery({ queryKey: ['classes-list'], queryFn: academicApi.getClasses, staleTime: 60_000 });
@@ -131,11 +131,31 @@ export const AdminDashboardPage: React.FC = () => {
   const strength = [...(data.classWiseStrength ?? [])].sort(
     (a, b) => rankOf(a.className) - rankOf(b.className) || naturalCompare(a.className, b.className)
   );
-  const classLabels = strength.map((c) => {
-    const cls = orderedClasses.find((x) => x.fullName === c.className);
-    return cls ? classOptionLabel(cls) : c.className;
-  });
-  const classCounts = strength.map((c) => c.studentCount);
+  // Only classes that have students; with many of them keep the biggest few (still in class order)
+  // and fold the rest into "Others", so the chart and its legend stay readable.
+  const MAX_SLICES = 8;
+  const withStudents = strength
+    .filter((c) => c.studentCount > 0)
+    .map((c) => {
+      const cls = orderedClasses.find((x) => x.fullName === c.className);
+      return {
+        label: cls ? classOptionLabel(cls) : classWithDepartment(c.className, c.departmentName),
+        count: c.studentCount,
+      };
+    });
+  let slices = withStudents;
+  if (withStudents.length > MAX_SLICES) {
+    const keep = new Set(
+      [...withStudents].sort((a, b) => b.count - a.count).slice(0, MAX_SLICES - 1).map((c) => c.label)
+    );
+    const others = withStudents.filter((c) => !keep.has(c.label));
+    slices = [
+      ...withStudents.filter((c) => keep.has(c.label)),
+      { label: `Others (${plural(others.length, 'class', 'classes')})`, count: others.reduce((n, c) => n + c.count, 0) },
+    ];
+  }
+  const classLabels = slices.map((c) => c.label);
+  const classCounts = slices.map((c) => c.count);
   const doughnutColors = [
     '#6366f1',
     '#06b6d4',
@@ -151,7 +171,7 @@ export const AdminDashboardPage: React.FC = () => {
     datasets: [
       {
         data: classCounts,
-        backgroundColor: doughnutColors.slice(0, classLabels.length),
+        backgroundColor: classLabels.map((_, i) => doughnutColors[i % doughnutColors.length]),
         borderWidth: 2,
         borderColor: '#ffffff',
       },
@@ -272,25 +292,37 @@ export const AdminDashboardPage: React.FC = () => {
               Manage Classes &rarr;
             </Link>
           </div>
-          <div className="h-64 flex items-center justify-center">
-            {classLabels.length > 0 ? (
-              <Doughnut
-                data={classStrengthData}
-                options={{
-                  responsive: true,
-                  maintainAspectRatio: false,
-                  plugins: {
-                    legend: {
-                      position: 'right',
-                      labels: { boxWidth: 12, font: { size: 11 } },
-                    },
-                  },
-                }}
-              />
-            ) : (
-              <p className="text-xs text-slate-400">No classes registered.</p>
-            )}
-          </div>
+          {classLabels.length > 0 ? (
+            <div className="flex flex-col items-center gap-4 sm:flex-row">
+              <div className="h-48 w-48 shrink-0">
+                <Doughnut
+                  data={classStrengthData}
+                  options={{
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                  }}
+                />
+              </div>
+              {/* Own legend: long class names wrap instead of being cut off */}
+              <ul className="max-h-56 min-w-0 flex-1 space-y-1.5 self-stretch overflow-y-auto pr-1 text-xs">
+                {classLabels.map((label, i) => (
+                  <li key={label} className="flex items-start gap-2">
+                    <span
+                      className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm"
+                      style={{ backgroundColor: doughnutColors[i % doughnutColors.length] }}
+                    />
+                    <span className="min-w-0 flex-1 break-words text-slate-700 dark:text-slate-300">{label}</span>
+                    <span className="shrink-0 font-semibold text-slate-900 dark:text-slate-100">{classCounts[i]}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <div className="flex h-48 items-center justify-center">
+              <p className="text-xs text-slate-400">No students are enrolled in any class yet.</p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -423,11 +455,14 @@ export const AdminDashboardPage: React.FC = () => {
                   <tr key={st.studentId} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                     <td className="px-3 py-2.5 font-mono text-slate-500 dark:text-slate-400">{st.rollNumber}</td>
                     <td className="px-3 py-2.5 font-medium text-slate-900 dark:text-slate-100">{st.studentName}</td>
-                    <td className="px-3 py-2.5">{st.className}</td>
+                    <td className="px-3 py-2.5">{classWithDepartment(st.className, st.classDepartmentName)}</td>
                     <td className="px-3 py-2.5">{st.totalDays} days</td>
                     <td className="px-3 py-2.5">
                       <span className="text-emerald-600 font-semibold">{st.presentDays}</span> /{' '}
                       <span className="text-rose-600 font-semibold">{st.absentDays}</span>
+                      {(st.lateDays > 0 || st.leaveDays > 0) && (
+                        <span className="text-[10px] text-slate-400"> (late {st.lateDays}, leave {st.leaveDays})</span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5">
                       <span className="inline-flex items-center rounded-full bg-rose-100 dark:bg-rose-950 px-2 py-0.5 text-xs font-bold text-rose-700 dark:text-rose-300">

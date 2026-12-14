@@ -83,6 +83,7 @@ public class NoticesController : ControllerBase
                 n.TargetClassRoomId,
                 ClassName = n.TargetClassRoom != null ? n.TargetClassRoom.Name : null,
                 ClassSection = n.TargetClassRoom != null ? n.TargetClassRoom.Section : null,
+                ClassDepartment = n.TargetClassRoom != null && n.TargetClassRoom.Department != null ? n.TargetClassRoom.Department.Name : null,
                 n.ExpiryDate,
                 n.AttachmentUrl,
                 n.IsPinned,
@@ -107,6 +108,7 @@ public class NoticesController : ControllerBase
             TargetClassRoomId = n.TargetClassRoomId,
             TargetClassName = n.ClassName == null ? null
                 : string.IsNullOrWhiteSpace(n.ClassSection) ? n.ClassName : $"{n.ClassName} - {n.ClassSection}",
+            TargetClassDepartmentName = n.ClassDepartment,
             ExpiryDate = n.ExpiryDate,
             AttachmentUrl = n.AttachmentUrl,
             IsPinned = n.IsPinned,
@@ -146,7 +148,7 @@ public class NoticesController : ControllerBase
         if (resolvedAudience == NoticeAudience.SpecificClass)
         {
             targetClass = request.TargetClassRoomId is { } classId && classId != Guid.Empty
-                ? await _db.Classes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == classId)
+                ? await _db.Classes.AsNoTracking().Include(c => c.Department).FirstOrDefaultAsync(c => c.Id == classId)
                 : null;
             if (targetClass == null)
             {
@@ -184,6 +186,7 @@ public class NoticesController : ControllerBase
             Audience = notice.Audience,
             TargetClassRoomId = notice.TargetClassRoomId,
             TargetClassName = targetClass?.FullName,
+            TargetClassDepartmentName = targetClass?.Department?.Name,
             ExpiryDate = notice.ExpiryDate,
             AttachmentUrl = notice.AttachmentUrl,
             IsPinned = notice.IsPinned,
@@ -400,7 +403,7 @@ public class DashboardController : ControllerBase
 
         // Class-wise strength
         var classStrength = await _db.Classes
-            .Select(c => new ClassStrengthDataPoint(c.FullName, c.Students.AsQueryable().Count(Headcount.IsCountedStudent)))
+            .Select(c => new ClassStrengthDataPoint(c.FullName, c.Students.AsQueryable().Count(Headcount.IsCountedStudent), c.Department != null ? c.Department.Name : null))
             .AsNoTracking()
             .ToListAsync();
 
@@ -442,7 +445,7 @@ public class DashboardController : ControllerBase
                 var lowStudents = await _db.Students
                     .Where(s => lowStudentIds.Contains(s.Id) && s.Status == StudentStatus.Active)
                     .Include(s => s.User)
-                    .Include(s => s.ClassRoom)
+                    .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
                     .AsNoTracking()
                     .ToListAsync();
 
@@ -457,6 +460,7 @@ public class DashboardController : ControllerBase
                         StudentName = s.User?.FullName ?? "Student",
                         RollNumber = s.RollNumber,
                         ClassName = s.ClassRoom?.FullName ?? "N/A",
+                        ClassDepartmentName = s.ClassRoom?.Department?.Name,
                         TotalDays = sAtt.Count,
                         PresentDays = present,
                         AbsentDays = sAtt.Count(a => a.Status == AttendanceStatus.Absent),
@@ -693,7 +697,7 @@ public class DashboardController : ControllerBase
         {
             student = await _db.Students
                 .Include(s => s.User)
-                .Include(s => s.ClassRoom)
+                .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
                 .FirstOrDefaultAsync(s => s.Id == studentId.Value && s.Status == StudentStatus.Active);
 
             if (student == null)
@@ -734,7 +738,7 @@ public class DashboardController : ControllerBase
             var userEmail = _currentUserService.Email;
             student = await _db.Students
                 .Include(s => s.User)
-                .Include(s => s.ClassRoom)
+                .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
                 .FirstOrDefaultAsync(s => (s.UserId == _currentUserService.UserId || (!string.IsNullOrEmpty(userEmail) && s.User != null && s.User.Email.ToLower() == userEmail.ToLower())) && s.Status == StudentStatus.Active);
         }
         else if (_currentUserService.IsInRole("Parent"))
@@ -742,7 +746,7 @@ public class DashboardController : ControllerBase
             var userEmail = _currentUserService.Email;
             student = await _db.Students
                 .Include(s => s.User)
-                .Include(s => s.ClassRoom)
+                .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
                 .FirstOrDefaultAsync(s => !string.IsNullOrEmpty(userEmail) && s.GuardianEmail != null && s.GuardianEmail.ToLower() == userEmail.ToLower() && s.Status == StudentStatus.Active);
         }
 
@@ -752,7 +756,7 @@ public class DashboardController : ControllerBase
         {
             var query = _db.Students
                 .Include(s => s.User)
-                .Include(s => s.ClassRoom)
+                .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
                 .Where(s => s.Status == StudentStatus.Active);
 
             if (_currentUserService.IsInRole("Teacher") && !_currentUserService.IsInRole("HOD"))
@@ -855,6 +859,7 @@ public class DashboardController : ControllerBase
             StudentName = student.User?.FullName ?? "Student",
             RollNumber = student.RollNumber,
             ClassName = student.ClassRoom.FullName,
+            ClassDepartmentName = student.ClassRoom.Department?.Name,
             ClassRoomId = student.ClassRoomId,
             PhoneNumber = student.User?.PhoneNumber,
             GuardianName = student.GuardianName,

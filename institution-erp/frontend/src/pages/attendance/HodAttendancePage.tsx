@@ -173,7 +173,9 @@ const StudentsView: React.FC = () => {
   // Classes with no students have nothing to mark: list them apart and leave them out of the count.
   const withStudents = ordered.filter((c) => c.totalStudents > 0);
   const empty = ordered.filter((c) => c.totalStudents === 0);
-  const markedCount = withStudents.filter((c) => c.isMarked).length;
+  // A class counts as fully marked only when every student has a record; partly marked ones are shown on their own.
+  const markedCount = withStudents.filter((c) => c.isMarked && c.markedCount >= c.totalStudents).length;
+  const partlyCount = withStudents.filter((c) => c.isMarked && c.markedCount < c.totalStudents).length;
   const sorted = withStudents;
 
   return (
@@ -182,7 +184,8 @@ const StudentsView: React.FC = () => {
         <DateField label="Date" value={date} onChange={setDate} max={todayIso()} />
         {data && (
           <p className="text-sm text-slate-600">
-            <strong className="text-slate-900">{markedCount}</strong> of <strong className="text-slate-900">{withStudents.length}</strong> classes marked
+            <strong className="text-slate-900">{markedCount}</strong> of <strong className="text-slate-900">{withStudents.length}</strong> classes fully marked
+            {partlyCount > 0 && <span className="text-amber-700"> · {partlyCount} partly marked</span>}
           </p>
         )}
       </div>

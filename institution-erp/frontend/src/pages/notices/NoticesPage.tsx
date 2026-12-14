@@ -10,7 +10,7 @@ import { useAuth } from '../../store/authContext';
 import { getErrorMessage } from '../../utils/errorMessage';
 
 import { toast, confirmDialog } from '../../utils/feedback';
-import { noticeAudienceLabel, formatDate, sortClasses, classOptionLabel } from '../../utils/format';
+import { noticeAudienceLabel, NOTICE_AUDIENCE_NAMES, classWithDepartment, formatDate, sortClasses, classOptionLabel } from '../../utils/format';
 export const NoticesPage: React.FC = () => {
   const { user, hasRole } = useAuth();
   const isHod = hasRole('HOD');
@@ -28,6 +28,7 @@ export const NoticesPage: React.FC = () => {
   const [targetClassRoomId, setTargetClassRoomId] = useState('');
   const [isPinned, setIsPinned] = useState(false);
   const [expiryDate, setExpiryDate] = useState('');
+  const [attempted, setAttempted] = useState(false);
 
   // Fetch classes (for teachers, automatically filtered to their allocated classes)
   const { data: classesRaw } = useQuery({
@@ -55,6 +56,7 @@ export const NoticesPage: React.FC = () => {
       setTitle('');
       setContent('');
       setIsPinned(false);
+      setAttempted(false);
       toast.success('Notice published.');
     },
     onError: (err: any) => {
@@ -74,10 +76,11 @@ export const NoticesPage: React.FC = () => {
 
   // "Posted by" holds the poster's email; show a name where we know it (you, or a class teacher).
   const { data: teacherList } = useQuery({ queryKey: ['teachers-list'], queryFn: teachersApi.getList, enabled: isHod });
-  const posterName = (postedBy?: string | null) => {
+  const posterName = (postedBy?: string | null, fullName?: string | null) => {
     if (!postedBy) return 'College office';
     const key = postedBy.toLowerCase();
     if (user?.email && user.email.toLowerCase() === key) return user.fullName ? `${user.fullName} (you)` : 'You';
+    if (fullName && fullName.toLowerCase() !== key) return fullName;
     const t = teacherList?.find((x) => x.email?.toLowerCase() === key);
     if (t?.fullName) return t.fullName;
     const c = classesRaw?.find((x) => x.classTeacherEmail?.toLowerCase() === key);
@@ -95,6 +98,16 @@ export const NoticesPage: React.FC = () => {
     return n.audience === audienceFilter || n.audience === 'All';
   });
 
+  const needsClass = (isTeacher && !isAdmin) || audience === 'SpecificClass';
+  const errors = {
+    title: title.trim() ? '' : 'Enter a title for the notice.',
+    content: content.trim() ? '' : 'Write the notice text.',
+    class: needsClass && !targetClassRoomId ? 'Choose the class this notice is for.' : '',
+  };
+  const hasErrors = Boolean(errors.title || errors.content || errors.class);
+  const fieldError = (msg: string) =>
+    attempted && msg ? <p role="alert" className="mt-1 text-[11px] font-medium text-rose-600">{msg}</p> : null;
+
   const handleOpenCreateModal = () => {
     if (isTeacher && !isAdmin) {
       setAudience('SpecificClass');
@@ -102,6 +115,7 @@ export const NoticesPage: React.FC = () => {
         setTargetClassRoomId(classes[0].id);
       }
     }
+    setAttempted(false);
     setIsCreateModalOpen(true);
   };
 
@@ -181,7 +195,7 @@ export const NoticesPage: React.FC = () => {
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {aud === '' ? 'Everything' : aud === 'All' ? 'Everyone' : aud === 'SpecificClass' ? 'One class' : aud === 'Student' ? 'Students' : aud === 'Teacher' ? 'Teachers' : 'HOD'}
+              {aud === '' ? 'Everything' : NOTICE_AUDIENCE_NAMES[aud] ?? aud}
             </button>
           ))}
         </div>
@@ -233,7 +247,7 @@ export const NoticesPage: React.FC = () => {
                       {n.targetClassName ? (
                         <span className="rounded bg-indigo-50 border border-indigo-200 text-indigo-800 px-2 py-0.5 text-[10px] font-bold flex items-center gap-1">
                           <BookOpen className="h-3 w-3 text-indigo-600" />
-                          Class: {n.targetClassName}
+                          Class: {classWithDepartment(n.targetClassName, n.targetClassDepartmentName)}
                         </span>
                       ) : (
                         <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
@@ -267,7 +281,7 @@ export const NoticesPage: React.FC = () => {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-400">
-                  <span>Posted by: <strong className="text-slate-600 break-all">{posterName(n.postedBy)}</strong></span>
+                  <span>Posted by: <strong className="text-slate-600 break-all">{posterName(n.postedBy, n.postedByName)}</strong></span>
                   <span>{formatDate(n.createdAt)}</span>
                 </div>
               </div>
@@ -292,8 +306,10 @@ export const NoticesPage: React.FC = () => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={isTeacher ? 'e.g. Unit Test 2 Syllabus & Assignment Submission' : 'e.g. Annual Sports Meet 2026 Schedule'}
-              className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
+              aria-invalid={attempted && !!errors.title}
+              className={`mt-1 w-full rounded-lg border p-2 text-xs focus:border-indigo-500 focus:outline-none ${attempted && errors.title ? 'border-rose-400' : 'border-slate-300'}`}
             />
+            {fieldError(errors.title)}
           </div>
 
           {/* If teacher, strictly allow selecting their allocated class */}
@@ -311,6 +327,7 @@ export const NoticesPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              {fieldError(errors.class)}
               <span className="text-[10px] text-indigo-600 mt-1 block">
                 As a teacher, you can publish circulars and notices strictly for your allocated classroom.
               </span>
@@ -323,11 +340,9 @@ export const NoticesPage: React.FC = () => {
                 onChange={(e) => setAudience(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
               >
-                <option value="All">All Campus (Faculty & Students)</option>
-                <option value="HOD">HOD (Head of Department)</option>
-                <option value="Teacher">Faculty Only</option>
-                <option value="Student">Students Only</option>
-                <option value="SpecificClass">One class</option>
+                {['All', 'Teacher', 'Student', 'SpecificClass', 'HOD'].map((a) => (
+                  <option key={a} value={a}>{NOTICE_AUDIENCE_NAMES[a]}</option>
+                ))}
               </select>
 
               {audience === 'SpecificClass' && (
@@ -345,6 +360,7 @@ export const NoticesPage: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                  {fieldError(errors.class)}
                 </div>
               )}
             </div>
@@ -357,8 +373,10 @@ export const NoticesPage: React.FC = () => {
               onChange={(e) => setContent(e.target.value)}
               rows={4}
               placeholder="Detailed announcement text, instructions, and deadlines..."
-              className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs focus:border-indigo-500 focus:outline-none"
+              aria-invalid={attempted && !!errors.content}
+              className={`mt-1 w-full rounded-lg border p-2 text-xs focus:border-indigo-500 focus:outline-none ${attempted && errors.content ? 'border-rose-400' : 'border-slate-300'}`}
             />
+            {fieldError(errors.content)}
           </div>
 
           <div className="flex items-center gap-2">
@@ -384,21 +402,18 @@ export const NoticesPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={
-                !title ||
-                !content ||
-                createNoticeMutation.isPending ||
-                (isTeacher && !isAdmin && !targetClassRoomId)
-              }
-              onClick={() =>
+              disabled={createNoticeMutation.isPending}
+              onClick={() => {
+                setAttempted(true);
+                if (hasErrors) return;
                 createNoticeMutation.mutate({
                   title,
                   content,
                   audience: isTeacher && !isAdmin ? 'SpecificClass' : audience,
                   targetClassRoomId: (isTeacher && !isAdmin) || audience === 'SpecificClass' ? targetClassRoomId : undefined,
                   isPinned,
-                })
-              }
+                });
+              }}
               className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 transition"
             >
               {createNoticeMutation.isPending ? 'Publishing...' : 'Publish Circular'}

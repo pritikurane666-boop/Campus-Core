@@ -46,7 +46,7 @@ public class TeachersController : ControllerBase
         var teachers = await _db.Teachers
             .Include(t => t.User)
             .Include(t => t.Allocations)
-                .ThenInclude(a => a.ClassRoom)
+                .ThenInclude(a => a.ClassRoom).ThenInclude(c => c.Department)
             .Include(t => t.Allocations)
                 .ThenInclude(a => a.Subject)
             .OrderBy(t => t.EmployeeCode)
@@ -72,6 +72,7 @@ public class TeachersController : ControllerBase
                     TeacherName = t.User.FullName,
                     ClassRoomId = a.ClassRoomId,
                     ClassName = a.ClassRoom.FullName,
+                    ClassDepartmentName = a.ClassRoom.Department != null ? a.ClassRoom.Department.Name : null,
                     SubjectId = a.SubjectId,
                     SubjectName = a.Subject.Name,
                     IsClassTeacher = a.IsClassTeacher
@@ -88,7 +89,7 @@ public class TeachersController : ControllerBase
     {
         var t = await _db.Teachers
             .Include(t => t.User)
-            .Include(t => t.Allocations).ThenInclude(a => a.ClassRoom)
+            .Include(t => t.Allocations).ThenInclude(a => a.ClassRoom).ThenInclude(c => c.Department)
             .Include(t => t.Allocations).ThenInclude(a => a.Subject)
             .FirstOrDefaultAsync(t => t.Id == id);
 
@@ -119,6 +120,7 @@ public class TeachersController : ControllerBase
                 TeacherName = t.User.FullName,
                 ClassRoomId = a.ClassRoomId,
                 ClassName = a.ClassRoom.FullName,
+                    ClassDepartmentName = a.ClassRoom.Department != null ? a.ClassRoom.Department.Name : null,
                 SubjectId = a.SubjectId,
                 SubjectName = a.Subject.Name,
                 IsClassTeacher = a.IsClassTeacher
@@ -352,7 +354,7 @@ public class TeachersController : ControllerBase
     {
         var teacher = await _db.Teachers
             .Include(t => t.User)
-            .Include(t => t.Allocations).ThenInclude(a => a.ClassRoom)
+            .Include(t => t.Allocations).ThenInclude(a => a.ClassRoom).ThenInclude(c => c.Department)
             .Include(t => t.Allocations).ThenInclude(a => a.Subject)
             .FirstOrDefaultAsync(t => t.Id == id);
 
@@ -390,6 +392,7 @@ public class TeachersController : ControllerBase
                 TeacherName = teacher.User.FullName,
                 ClassRoomId = a.ClassRoomId,
                 ClassName = a.ClassRoom.FullName,
+                    ClassDepartmentName = a.ClassRoom.Department != null ? a.ClassRoom.Department.Name : null,
                 SubjectId = a.SubjectId,
                 SubjectName = a.Subject.Name,
                 IsClassTeacher = a.IsClassTeacher
@@ -512,7 +515,7 @@ public class TeachersController : ControllerBase
     {
         var query = _db.TeacherAllocations
             .Include(a => a.Teacher).ThenInclude(t => t.User)
-            .Include(a => a.ClassRoom)
+            .Include(a => a.ClassRoom).ThenInclude(c => c.Department)
             .Include(a => a.Subject)
             .AsQueryable();
 

@@ -10,6 +10,7 @@ public class NoticeDto
     public NoticeAudience Audience { get; set; }
     public Guid? TargetClassRoomId { get; set; }
     public string? TargetClassName { get; set; }
+    public string? TargetClassDepartmentName { get; set; }
     public DateTime? ExpiryDate { get; set; }
     public string? AttachmentUrl { get; set; }
     public bool IsPinned { get; set; }

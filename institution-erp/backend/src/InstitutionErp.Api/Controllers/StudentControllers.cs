@@ -51,7 +51,7 @@ public class StudentsController : ControllerBase
     {
         var query = _db.Students
             .Include(s => s.User)
-            .Include(s => s.ClassRoom)
+            .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
             .AsNoTracking();
 
         if (classId.HasValue)
@@ -130,6 +130,7 @@ public class StudentsController : ControllerBase
                 AdmissionDate = s.AdmissionDate,
                 ClassRoomId = s.ClassRoomId,
                 ClassName = s.ClassRoom.FullName,
+                ClassDepartmentName = s.ClassRoom.Department != null ? s.ClassRoom.Department.Name : null,
                 GuardianName = s.GuardianName,
                 GuardianPhone = s.GuardianPhone,
                 GuardianEmail = s.GuardianEmail,
@@ -148,7 +149,7 @@ public class StudentsController : ControllerBase
 
         var s = await _db.Students
             .Include(s => s.User)
-            .Include(s => s.ClassRoom)
+            .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
             .FirstOrDefaultAsync(s => s.UserId == _currentUserService.UserId.Value);
 
         if (s == null)
@@ -158,7 +159,7 @@ public class StudentsController : ControllerBase
             {
                 s = await _db.Students
                     .Include(s => s.User)
-                    .Include(s => s.ClassRoom)
+                    .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
                     .FirstOrDefaultAsync(s => s.User != null && s.User.Email.ToLower() == email.ToLower());
 
                 if (s != null)
@@ -191,6 +192,7 @@ public class StudentsController : ControllerBase
             AdmissionDate = s.AdmissionDate,
             ClassRoomId = s.ClassRoomId,
             ClassName = s.ClassRoom != null ? s.ClassRoom.FullName : "",
+            ClassDepartmentName = s.ClassRoom != null && s.ClassRoom.Department != null ? s.ClassRoom.Department.Name : null,
             GuardianName = s.GuardianName,
             GuardianPhone = s.GuardianPhone,
             GuardianEmail = s.GuardianEmail
@@ -202,7 +204,7 @@ public class StudentsController : ControllerBase
     {
         var s = await _db.Students
             .Include(s => s.User)
-            .Include(s => s.ClassRoom)
+            .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
             .FirstOrDefaultAsync(s => s.Id == id);
 
         if (s == null) return NotFound();
@@ -254,6 +256,7 @@ public class StudentsController : ControllerBase
             AdmissionDate = s.AdmissionDate,
             ClassRoomId = s.ClassRoomId,
             ClassName = s.ClassRoom.FullName,
+                ClassDepartmentName = s.ClassRoom.Department != null ? s.ClassRoom.Department.Name : null,
             GuardianName = s.GuardianName,
             GuardianPhone = s.GuardianPhone,
             GuardianEmail = s.GuardianEmail,
@@ -623,7 +626,7 @@ public class StudentsController : ControllerBase
     {
         var query = _db.Students
             .Include(s => s.User)
-            .Include(s => s.ClassRoom)
+            .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
             .AsNoTracking();
 
         if (classId.HasValue) query = query.Where(s => s.ClassRoomId == classId.Value);
@@ -664,7 +667,7 @@ public class ParentsController : ControllerBase
         var userEmail = _currentUserService.Email;
         var query = _db.Students
             .Include(s => s.User)
-            .Include(s => s.ClassRoom)
+            .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
             .AsNoTracking();
 
         if (_currentUserService.IsInRole("Parent") && !string.IsNullOrEmpty(userEmail))
@@ -699,6 +702,7 @@ public class ParentsController : ControllerBase
             AdmissionDate = student.AdmissionDate,
             ClassRoomId = student.ClassRoomId,
             ClassName = student.ClassRoom.FullName,
+            ClassDepartmentName = student.ClassRoom.Department != null ? student.ClassRoom.Department.Name : null,
             GuardianName = student.GuardianName,
             GuardianPhone = student.GuardianPhone,
             GuardianEmail = student.GuardianEmail

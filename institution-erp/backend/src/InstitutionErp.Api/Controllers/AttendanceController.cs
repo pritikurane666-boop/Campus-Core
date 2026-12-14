@@ -350,7 +350,7 @@ public class AttendanceController : ControllerBase
     {
         var student = await _db.Students
             .Include(s => s.User)
-            .Include(s => s.ClassRoom)
+            .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
             .FirstOrDefaultAsync(s => s.Id == studentId);
 
         if (student == null) return NotFound();
@@ -404,6 +404,7 @@ public class AttendanceController : ControllerBase
             StudentName = student.User?.FullName ?? "Student",
             RollNumber = student.RollNumber,
             ClassName = student.ClassRoom?.FullName ?? "N/A",
+            ClassDepartmentName = student.ClassRoom?.Department?.Name,
             TotalDays = total,
             PresentDays = present,
             AbsentDays = absent,
@@ -420,7 +421,7 @@ public class AttendanceController : ControllerBase
         var query = _db.Students
             .Where(s => s.Status == StudentStatus.Active)
             .Include(s => s.User)
-            .Include(s => s.ClassRoom)
+            .Include(s => s.ClassRoom).ThenInclude(c => c.Department)
             .AsNoTracking();
 
         var isAdmin = _currentUserService.IsInRole("HOD");
@@ -461,6 +462,7 @@ public class AttendanceController : ControllerBase
                     StudentName = s.User?.FullName ?? "Student",
                     RollNumber = s.RollNumber,
                     ClassName = s.ClassRoom?.FullName ?? "N/A",
+                    ClassDepartmentName = s.ClassRoom?.Department?.Name,
                     TotalDays = total,
                     PresentDays = present,
                     AbsentDays = studentAtt.Count(a => a.Status == AttendanceStatus.Absent),
